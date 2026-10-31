@@ -181,6 +181,220 @@ export type CreateRentalData = {
   total_amount: number;
 };
 
+// ---------------------------------------------------------------------------
+// Carpooling — see Database/carpool.sql for the schema and the reasoning
+// behind the constraints. These types mirror the SQL column names exactly
+// (snake_case, as returned by pg) so route handlers and the client can share
+// them without a mapping layer.
+// ---------------------------------------------------------------------------
+
+/** Shape returned by GET/POST /api/carpool/routes. */
+export interface CarpoolRoute {
+  route_id: number;
+  car_id: number;
+  owner_id: number;
+
+  origin_label: string;
+  origin_latitude: string; // pg returns NUMERIC as a string
+  origin_longitude: string;
+  destination_label: string;
+  destination_latitude: string;
+  destination_longitude: string;
+
+  depart_at: string;
+  seats_total: number;
+  seats_taken: number;
+  price_per_seat: string;
+  notes: string | null;
+  status: 'open' | 'closed' | 'cancelled';
+  created_at: string;
+
+  // Joined for display only — not columns on carpool_routes.
+  make?: string;
+  model?: string;
+  year?: number;
+  /** Number of applications still awaiting the owner's decision. */
+  pending_applications?: number;
+  /** Set when the route already has an accepted driver (viewer-facing). */
+  accepted_driver_name?: string | null;
+}
+
+/** Body accepted by POST /api/carpool/routes. */
+export interface CreateCarpoolRouteData {
+  car_id: number;
+  origin_label: string;
+  origin_latitude: number;
+  origin_longitude: number;
+  destination_label: string;
+  destination_latitude: number;
+  destination_longitude: number;
+  depart_at: string;
+  seats_total: number;
+  price_per_seat: number;
+  notes?: string;
+}
+
+/** One applicant, as returned inside GET /api/carpool/routes/[routeId]. */
+export interface CarpoolApplication {
+  application_id: number;
+  route_id: number;
+  driver_id: number;
+  driver_name: string;
+  driver_email: string;
+  driver_phone: string | null;
+  seats: number;
+  message: string | null;
+  status: 'pending' | 'accepted' | 'rejected' | 'withdrawn';
+  created_at: string;
+  decided_at: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Driver hire — see Database/hire.sql. The mirror image of carpooling: here the
+// CUSTOMER publishes an order and drivers compete for it, where carpooling has
+// the car's owner publish a route and pick a passenger. Field names mirror the
+// SQL columns (snake_case, as pg returns them) so handlers and the client share
+// them without a mapping layer.
+// ---------------------------------------------------------------------------
+
+/** Shape returned by GET/POST /api/hire/orders. */
+export interface HireOrder {
+  order_id: number;
+  customer_id: number;
+
+  pickup_label: string;
+  // pg returns NUMERIC as a string, not a JS number.
+  pickup_latitude: string;
+  pickup_longitude: string;
+
+  dropoff_label: string;
+  dropoff_latitude: string;
+  dropoff_longitude: string;
+
+  depart_at: string;
+
+  distance_km: string;
+  duration_min: number;
+
+  base_fare: string;
+  distance_charge: string;
+  service_fee: string;
+  total_fare: string;
+
+  notes: string | null;
+  status: 'pending' | 'assigned' | 'cancelled' | 'completed';
+  assigned_driver_id: number | null;
+  assigned_at: string | null;
+  created_at: string;
+
+  // ── Joined for display only; not columns on hire_orders ──
+  /** Requesting customer's name. Visible to drivers on an open order. */
+  customer_name?: string;
+  /** Name of the chosen driver, once the customer has picked one. */
+  assigned_driver_name?: string | null;
+  /** How many drivers have accepted so far. */
+  offer_count?: number;
+  /**
+   * The signed-in driver's own response to this order, or null if they haven't
+   * responded. Present on every order read by a driver; on a customer's read it
+   * is always null because a customer can't respond to their own order.
+   */
+  my_offer_status?: 'accepted' | 'rejected' | 'withdrawn' | null;
+}
+
+/** Body accepted by POST /api/hire/orders. */
+export interface CreateHireOrderData {
+  pickup_label: string;
+  pickup_latitude: number;
+  pickup_longitude: number;
+  dropoff_label: string;
+  dropoff_latitude: number;
+  dropoff_longitude: number;
+  depart_at: string;
+  distance_km: number;
+  duration_min: number;
+  notes?: string;
+}
+
+/**
+ * One driver's response to an order, as returned in the offers list.
+ *
+ * Driver contact details are exposed here because this list is only ever
+ * readable by the customer who published the order — a driver looking at their
+ * own order sees my_offer_status on the order instead, not this array.
+ */
+export interface HireOffer {
+  offer_id: number;
+  order_id: number;
+  driver_id: number;
+  driver_name: string;
+  driver_email: string;
+  driver_phone: string | null;
+  status: 'accepted' | 'rejected' | 'withdrawn';
+  created_at: string;
+  decided_at: string | null;
+}
+
+/** A row from a driver's notification inbox (GET /api/hire/notifications). */
+export interface DriverNotification {
+  notification_id: number;
+  driver_id: number;
+  order_id: number;
+  title: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+
+  // ── The order this notification is about, joined in ──
+  // Without these the dashboard would have to fetch each order separately just
+  // to render a list item; the JOIN costs nothing extra on the same rows.
+  pickup_label: string;
+  dropoff_label: string;
+  depart_at: string;
+  distance_km: string;
+  duration_min: number;
+  total_fare: string;
+  order_status: HireOrder['status'];
+  customer_name: string;
+  my_offer_status: 'accepted' | 'rejected' | 'withdrawn' | null;
+}
+
+/** The driver's dashboard payload: their inbox plus the unread badge count. */
+export interface DriverInbox {
+  notifications: DriverNotification[];
+  unreadCount: number;
+}
+
+/**
+ * A driver's service area — the onboarding record that makes them reachable by
+ * the hire fan-out. One row per driver; its absence means "not onboarded", which
+ * is why it is nullable everywhere it is returned (an un-onboarded driver is a
+ * real, common state, not an error).
+ *
+ * Field names mirror the SQL columns (snake_case, as pg returns them). The
+ * numerics come back as strings because they are NUMERIC columns.
+ */
+export interface DriverProfile {
+  driver_id: number;
+  home_label: string;
+  home_latitude: string;
+  home_longitude: string;
+  service_radius_km: string;
+  is_available: boolean;
+  onboarded_via: 'self_serve' | 'admin' | 'seed';
+  created_at: string;
+  updated_at: string;
+}
+
+/** Body accepted by PUT /api/driver/profile. */
+export interface UpsertDriverProfileData {
+  home_label: string;
+  home_latitude: number;
+  home_longitude: number;
+  service_radius_km: number;
+  is_available?: boolean;
+}
+
 export type AddCarFormState = {
   owner_id: number;
   make: string;

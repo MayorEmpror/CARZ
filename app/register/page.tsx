@@ -105,11 +105,17 @@ export default function RegisterPage() {
       formElement.reset();
       setRole("customer");
 
+      // Drivers land on /driver, which shows the service-area onboarding form
+      // until they set one. They used to be sent to /dashboard here, but that
+      // page is owner-only and redirects non-owners straight to /login — so
+      // every new driver was bounced to sign-in and appeared to have registered
+      // "successfully" while landing nowhere useful. Onboarding is now the first
+      // thing they see, which is also what makes them reachable by the fan-out.
       const destination =
         data.role === "owner"
           ? "/dashboard"
           : data.role === "driver"
-          ? "/dashboard"
+          ? "/driver"
           : "/showroom";
 
       router.push(destination);

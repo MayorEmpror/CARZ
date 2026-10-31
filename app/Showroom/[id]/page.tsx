@@ -133,7 +133,7 @@ export default async function CarDetails({
         </p>
         <ContactOwnerButton
           carId={Number(id)}
-          className="block p-3 backdrop-blur-3xl border border-zinc-600 mt-2 rounded-md"
+          className="cursor-pointer absolute z-[999] block p-3 backdrop-blur-3xl border border-zinc-600 mt-2 rounded-md"
         />
       </div>
 

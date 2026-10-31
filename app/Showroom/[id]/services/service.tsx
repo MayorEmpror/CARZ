@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import type { Map as LeafletMap } from 'leaflet';
 import type { LatLng, TripRoute, SearchPoint, RouteInfo } from './Maps';
 import { createRental, getRental } from '@/lib/api/rentals'; // TODO: adjust to your real import path
+import CarpoolPanel from './CarpoolPanel';
+import HirePanel from './HirePanel';
 import type { CreateRentalData } from '@/lib/types';
 
 /**
@@ -74,6 +76,13 @@ const TripMap = dynamic(() => import('./Maps'), {
 const MapSearchBar = dynamic(() => import('./Maps').then((mod) => mod.SearchBar), { ssr: false });
 const AmbientBackground3D = dynamic(() => import('./Ambientbackground3d'), { ssr: false });
 
+/** Which side panel the right-hand rail is showing. Defined in ./tabs so the
+ *  server page can import it — see the note there about client-reference
+ *  proxies. Imported for local use and re-exported for existing importers of
+ *  this module. */
+import { type PanelTab } from './tabs';
+export type { PanelTab } from './tabs';
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -133,6 +142,15 @@ export interface ServicesProps {
   customerId: string;
   /** This page's car, resolved server-side from the route's params. */
   carId: string;
+  /** Display name for the car, e.g. "Mazda CX-5". Falls back to `car #id`. */
+  carLabel: string;
+  /**
+   * Which panel to open on first render, from ?tab=. Defaults to 'rental'.
+   * Validated against PANEL_TABS by the server component, so an unknown value
+   * (a typo, a stale bookmark) lands on the default instead of rendering a
+   * page with no panel at all.
+   */
+  initialTab?: PanelTab;
 }
 
 // ---------------------------------------------------------------------------
@@ -162,12 +180,48 @@ const BASE_PRICE_DEFAULT = 15;
 const RATE_PER_KM = 1.35;
 const SERVICE_FEE_RATE = 0.1;
 
-export default function Services({ customerId, carId }: ServicesProps) {
+export default function Services({ customerId, carId, carLabel, initialTab = 'rental' }: ServicesProps) {
   const router = useRouter();
   const [selectedTripId, setSelectedTripId] = useState<string>(SAMPLE_TRIPS[0].id);
   const [query, setQuery] = useState<string>('');
   const [topCollapsed, setTopCollapsed] = useState(false);
   const [timelineCollapsed, setTimelineCollapsed] = useState(false);
+
+  // Which panel the right-hand rail shows. Carpooling shares this page's map
+  // and its From/To search fields rather than duplicating them — the whole
+  // point of the carpool flow is that the route you pick is the route that
+  // draws.
+  //
+  // Seeded from `initialTab` (read from ?tab= by the server component) rather
+  // than hardcoded to 'rental', so /showroom/1/services?tab=hire deep-links
+  // straight to the Hire flow. That link is the primary way a customer reaches
+  // it, so it has to survive a reload and be shareable — both impossible while
+  // the tab was component state alone.
+  //
+  // The server does the parsing rather than useSearchParams() here: reading
+  // search params in a client component forces the whole page behind a Suspense
+  // boundary during static prerender, and the parent already awaits them.
+  const [panelTab, setPanelTab] = useState<PanelTab>(initialTab);
+
+  // Keep the address bar in step with the visible tab, so the current view is
+  // copyable and the Back button walks the user's tab history instead of
+  // leaving the page. `replace` rather than `push`: switching between tabs of one
+  // page is not navigation worth a history entry, and pushing would make Back
+  // appear broken (it would stay on the same page). scroll: false because the
+  // tab swap must not jump the page.
+  //
+  // Only writes when it actually differs, or every effect run would add a
+  // history entry for no visible change.
+  useEffect(() => {
+    const current = new URLSearchParams(window.location.search).get('tab');
+    if (current === panelTab) return;
+
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', panelTab);
+    router.replace(`${window.location.pathname}?${params.toString()}`, {
+      scroll: false,
+    });
+  }, [panelTab, router]);
 
   // Loaded rental (GET /api/rentals/:id)
   const [rental, setRental] = useState<RentalRecord | null>(null);
@@ -619,11 +673,11 @@ export default function Services({ customerId, carId }: ServicesProps) {
                 </div>
               </div>
 
-              {/* ── Remaining space below the top bar — timeline panel lives here ── */}
+              {/* ── Remaining space below the top bar — the side panel lives here ── */}
               <div className="flex min-h-0 flex-1 justify-end">
                 <div
                   className={`pointer-events-auto flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-black/40 backdrop-blur-xl transition-[width] duration-300 ${
-                    timelineCollapsed ? 'w-14' : 'w-[340px]'
+                    timelineCollapsed ? 'w-14' : 'w-[380px]'
                   }`}
                 >
                   <div
@@ -632,19 +686,66 @@ export default function Services({ customerId, carId }: ServicesProps) {
                     }`}
                   >
                     {!timelineCollapsed && (
-                      <span className="text-xs font-semibold uppercase tracking-wide text-[#A3A3A3]">Rental</span>
+                      <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 p-0.5">
+                        {(
+                          [
+                            ['rental', 'Rental'],
+                            ['carpool', 'Carpool'],
+                            ['hire', 'Hire'],
+                          ] as [PanelTab, string][]
+                        ).map(([tab, label]) => (
+                          <button
+                            key={tab}
+                            type="button"
+                            onClick={() => setPanelTab(tab)}
+                            className={`rounded-md px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                              panelTab === tab
+                                ? 'bg-white/15 text-[#F5F5F5]'
+                                : 'text-[#6B6B6B] hover:text-[#A3A3A3]'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                     )}
                     <button
                       type="button"
                       onClick={() => setTimelineCollapsed((v) => !v)}
-                      aria-label={timelineCollapsed ? 'Expand timeline' : 'Collapse timeline'}
+                      aria-label={timelineCollapsed ? 'Expand side panel' : 'Collapse side panel'}
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#A3A3A3] hover:bg-white/10"
                     >
                       <ChevronRightIcon className={`transition-transform ${timelineCollapsed ? '-rotate-180' : ''}`} />
                     </button>
                   </div>
 
-                  {!timelineCollapsed && (
+                  {!timelineCollapsed && panelTab === 'carpool' && (
+                    <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4">
+                      <CarpoolPanel
+                        carId={carId}
+                        carLabel={carLabel}
+                        viewerId={customerId}
+                        fromPoint={fromPoint}
+                        toPoint={toPoint}
+                        map={mapInstance}
+                      />
+                    </div>
+                  )}
+
+                  {!timelineCollapsed && panelTab === 'hire' && (
+                    <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4">
+                      <HirePanel
+                        viewerId={customerId}
+                        fromPoint={fromPoint}
+                        toPoint={toPoint}
+                        routeInfo={routeInfo}
+                        routeLoading={routeLoading}
+                        map={mapInstance}
+                      />
+                    </div>
+                  )}
+
+                  {!timelineCollapsed && panelTab === 'rental' && (
                     <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4">
                       {/* ── Loaded rental: real pickup/dropoff timeline ── */}
                       <span className="mb-3 block text-xs font-semibold uppercase tracking-wide text-[#A3A3A3]">

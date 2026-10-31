@@ -27,7 +27,7 @@ export async function getAllPerfMetric(): Promise<Named_Car_Perf[]>{
 
 export async function AddCarPerformance(data: AddPerfFormData): Promise<CustomRes>{
   try{
-    const res = await fetch("/api/carperf",{
+    const res = await fetch("api/carperf",{
       method: "POST",
       headers : {"Content-Type" : "application/json"},
       body : JSON.stringify({

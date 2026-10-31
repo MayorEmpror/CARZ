@@ -14,13 +14,25 @@ import 'leaflet/dist/leaflet.css';
  * 2. This file is imported with next/dynamic + ssr:false from Services.tsx
  *    (Leaflet touches `window`, so it can't run during server rendering.)
  *
- * Tiles:    CARTO dark basemap (free, no key)      https://carto.com/basemaps
+ * Tiles:    OpenStreetMap standard tiles (free, no key)
  * Geocoding: OSM Nominatim (free, no key)           https://nominatim.org
  * Routing:   OSRM public demo server (free, no key) https://project-osrm.org
  *   NOTE: both Nominatim's and OSRM's public endpoints have soft rate limits
  *   (~1 req/sec) and ask you to identify your app. Fine for dev/light
  *   traffic. For production-scale volume, self-host either one or switch to
  *   a keyed provider (Mapbox, Google, HERE, etc).
+ *
+ * WHY NOT A "FREE DARK BASEMAP"?
+ *   This previously used CARTO's dark_all raster tiles, documented as needing
+ *   no API key. That is no longer true: the endpoint now returns HTTP 200 with
+ *   a 2.5KB watermarked PNG reading "API KEY REQUIRED" instead of map data.
+ *   The failure is silent — status 200, tiles "load", only the pixels are
+ *   wrong — so it must be checked visually, not by status code.
+ *   The replacement is the standard OSM raster tile layer. It is keyless and
+ *   genuinely free, but it is a LIGHT theme, so the dark UI around it needed
+ *   reconciling: the tile layer is wrapped in a CSS filter that inverts and
+ *   re-tints it back to a dark basemap. See DARK_TILE_FILTER below for the
+ *   exact transform and what each channel is doing.
  * ─────────────────────────────────────────────────────────────────────────
  */
 
@@ -28,6 +40,30 @@ const ACCENT = '#8C7CFF';
 const GOLD = '#F5C542';
 const MIN_ZOOM = 3;
 const WORLD_BOUNDS = L.latLngBounds([-85, -180], [85, 180]);
+
+/**
+ * CSS filter turning the light OSM raster basemap into a dark one.
+ *
+ *   invert(1)          — flips white roads/background to black
+ *   hue-rotate(180deg) — restores the hue colours that invert swapped
+ *                       (e.g. OSM's blue water comes back blue, not orange)
+ *   brightness(.92) contrast(1.05) saturate(.85)
+ *                     — pulls the result slightly dimmer and less garish than a
+ *                       pure inversion, which otherwise blows out the labels
+ *   A translucent dark overlay sits on top of this (see TILE_TINT below) to
+ *   re-seat the contrast against the app's #0D0D0D panels.
+ *
+ * Trade-off worth knowing: filtering raster tiles is a genuine approximation,
+ * not real cartography. Road hierarchy and label priority stay correct, but
+ * landuse greens/blues are approximate. If this ever needs to be pixel-true,
+ * the move is a vector basemap (OpenFreeMap via MapLibre) rather than tuning
+ * this filter further.
+ */
+const DARK_TILE_FILTER =
+  'invert(1) hue-rotate(180deg) brightness(0.92) contrast(1.05) saturate(0.85)';
+
+/** Overlay colour laid over the filtered tiles to match the app's palette. */
+const TILE_TINT = 'rgba(10,10,14,0.18)';
 
 // Default view shown before any trip/rental route has loaded — Manhattan, NYC.
 const MANHATTAN_CENTER: [number, number] = [40.7831, -73.9712];
@@ -505,13 +541,47 @@ export default function TripMap({
       zoomControl={true}
       attributionControl={true}
     >
-      {/* Free dark basemap tiles from CARTO — no API key required */}
-      <TileLayer
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-        subdomains="abcd"
-        maxZoom={20}
-        noWrap={true}
+      {/*
+        Keyless raster basemap, darkened to match the app.
+
+        The filter/tint are applied to a wrapper element around TileLayer
+        rather than to the MapContainer itself — filtering the container would
+        also invert the route polylines, the markers and every control inside
+        it. Leaflet renders tiles into .leaflet-tile-pane, so wrapping just the
+        tile layer is enough to catch them.
+
+        The z-index is below the marker/overlay panes, which Leaflet already
+        manages; this element only wraps the tile layer.
+      */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          zIndex: 0,
+          filter: DARK_TILE_FILTER,
+        }}
+      >
+        <TileLayer
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          maxZoom={19}
+          noWrap={true}
+          // The OSM tile usage policy requires a valid identifying Referer or
+          // User-Agent. Requests from the browser carry one automatically;
+          // this attribution string is also a policy requirement, so it is
+          // deliberately left visible rather than stripped.
+        />
+      </div>
+
+      {/* Re-seat contrast against the app's near-black panels. */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          zIndex: 1,
+          background: TILE_TINT,
+          pointerEvents: 'none',
+        }}
       />
 
       <InvalidateOnMount />

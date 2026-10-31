@@ -1,13 +1,17 @@
 // app/api/cars/[carId]/set-default-image/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import  pool  from "@/lib/db";
+import pool from "@/lib/db";
 
+// `params` is a Promise in the App Router: Next.js 15+ made route context
+// async, and the generated RouteHandlerConfig type rejects the old synchronous
+// shape outright. Awaiting it here is what the type checker requires.
 export async function POST(
-  req: NextRequest,
-  { params }: { params: { carId: string } }
+  _req: NextRequest,
+  { params }: { params: Promise<{ carId: string }> }
 ) {
-  console.log("set-default-image hit, carId:", params.carId);
-  const carId = Number(params.carId);
+  const { carId: carIdParam } = await params;
+  console.log("set-default-image hit, carId:", carIdParam);
+  const carId = Number(carIdParam);
 
   if (Number.isNaN(carId)) {
     return NextResponse.json({ error: "Invalid carId" }, { status: 400 });
