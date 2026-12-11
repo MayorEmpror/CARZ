@@ -110,6 +110,7 @@ export type CarFilters = {
   bodyTypes: string[];
   transmission: string;
   fuelTypes: string[];
+  search: string;
 };
 
 

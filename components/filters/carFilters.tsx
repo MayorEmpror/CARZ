@@ -13,6 +13,7 @@ export function filtersToSearchParams(filters: CarFilters): URLSearchParams {
   if (filters.bodyTypes.length) params.set("bodyTypes", filters.bodyTypes.join(","));
   if (filters.transmission !== "Any") params.set("transmission", filters.transmission);
   if (filters.fuelTypes.length) params.set("fuelTypes", filters.fuelTypes.join(","));
+  if (filters.search) params.set("search", filters.search);
 
   return params;
 }
@@ -30,5 +31,6 @@ export function searchParamsToFilters(
     bodyTypes: sp.bodyTypes ? sp.bodyTypes.split(",") : DEFAULT_FILTERS.bodyTypes,
     transmission: sp.transmission ?? DEFAULT_FILTERS.transmission,
     fuelTypes: sp.fuelTypes ? sp.fuelTypes.split(",") : DEFAULT_FILTERS.fuelTypes,
+    search: sp.search ?? "",
   };
 }

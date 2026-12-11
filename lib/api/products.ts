@@ -38,6 +38,13 @@ export async function getFilteredCars(filters: CarFilters) {
     conditions.push(`fuel_type = ANY($${i++})`);
     values.push(filters.fuelTypes);
   }
+
+  // Name search matches the car's model (its display name) or its make.
+  if (filters.search && filters.search.trim()) {
+    const term = `%${filters.search.trim()}%`;
+    conditions.push(`(model ILIKE $${i++} OR make ILIKE $${i++})`);
+    values.push(term, term);
+  }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   console.log("SQL:", `SELECT * FROM cars ${where} ORDER BY created_at DESC LIMIT 50`);
   console.log("VALUES:", values);

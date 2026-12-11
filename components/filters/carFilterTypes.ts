@@ -6,6 +6,7 @@ export type CarFilters = {
     bodyTypes: string[];
     transmission: string;
     fuelTypes: string[];
+    search: string;
   };
   
   export const DEFAULT_FILTERS: CarFilters = {
@@ -15,4 +16,5 @@ export type CarFilters = {
     bodyTypes: [],
     fuelTypes: [],
     transmission: "Any",
+    search: "",
   };

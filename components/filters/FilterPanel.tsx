@@ -39,6 +39,7 @@ export const DEFAULT_FILTERS: CarFilters = {
   bodyTypes: [],
   fuelTypes: [],
   transmission: "Any",
+  search: "",
 };
 
 export default function FilterPanel() {
@@ -90,6 +91,19 @@ export default function FilterPanel() {
         >
           Reset all ✕
         </button>
+      </div>
+
+      <div className="border-b border-neutral-800 pb-3">
+        <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+          Search by name
+        </div>
+        <input
+          type="search"
+          value={filters.search}
+          onChange={(e) => update({ search: e.target.value })}
+          placeholder="Search cars by name…"
+          className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm text-white placeholder-neutral-500 outline-none focus:border-neutral-600"
+        />
       </div>
 
       <div className="border-b border-neutral-800 pb-3">
