@@ -4,6 +4,22 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
+const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+const DEMO_PASSWORD="demo1234";
+const DEMO_ACCOUNTS = {
+  customer: "customer1@demo.example.com",
+  owner: "owner1@demo.example.com",
+  driver: "driver1@demo.example.com",
+} as const;
+
+type DemoRole = keyof typeof DEMO_ACCOUNTS;
+
+const DEMO_ROLE_LABELS: Record<DemoRole, string> = {
+  customer: "Customer",
+  owner: "Owner",
+  driver: "Driver",
+};
+
 type FieldErrors = Partial<{
   email: string;
   password: string;
@@ -16,7 +32,54 @@ export default function Login() {
   const [serverMessage, setServerMessage] = useState<string | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [showPassword, setShowPassword] = useState(false);
+  const [demoLoading, setDemoLoading] = useState<DemoRole | null>(null);
   const router = useRouter();
+
+  /**
+   * One-click demo login. The login route sets the httpOnly session cookie and
+   * returns the role, so the client only has to pick the landing page. The
+   * role is sent explicitly so an owner and a customer account can never be
+   * confused if they ever share an email.
+   */
+  async function demoLogin(role: DemoRole) {
+    setDemoLoading(role);
+    setServerMessage(null);
+
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: DEMO_ACCOUNTS[role],
+          password: DEMO_PASSWORD,
+          role,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        setStatus("error");
+        setServerMessage(result?.message ?? "Demo login failed.");
+        return;
+      }
+
+      setStatus("success");
+      router.push(
+        role === "customer"
+          ? "/showroom"
+          : role === "driver"
+            ? "/driver"
+            : "/dashboard"
+      );
+      router.refresh();
+    } catch {
+      setStatus("error");
+      setServerMessage("Connection lost. Try again.");
+    } finally {
+      setDemoLoading(null);
+    }
+  }
 
   function validate(data: Record<string, string>): FieldErrors {
     const next: FieldErrors = {};
@@ -54,8 +117,6 @@ export default function Login() {
     setServerMessage(null);
 
     try {
-      // Placeholder endpoint.
-      // Replace with your real login API when implemented.
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: {
@@ -64,10 +125,7 @@ export default function Login() {
         body: JSON.stringify(data),
       });
 
-      console.log("Status:", response.status);
-
       const result = await response.json();
-      console.log("Result:", result);
 
       if (!response.ok) {
         setStatus("error");
@@ -79,20 +137,21 @@ export default function Login() {
       setServerMessage(result?.message ?? "Logged in successfully.");
       formElement.reset();
 
-      // Route based on account role — sellers/owners and drivers land on
-      // the dashboard, everyone else goes to the showroom.
+      // Route based on account role — owners land on the dashboard, drivers on
+      // the driver dashboard, and customers on the showroom.
       const role = result?.user?.role ?? result?.role;
       const destination =
-        role === "owner" || role === "seller" || role === "driver"
-          ? "/dashboard"
-          : "/showroom";
+        role === "driver"
+          ? "/driver"
+          : role === "owner" || role === "seller"
+            ? "/dashboard"
+            : "/showroom";
 
       router.push(destination);
       router.refresh();
 
-      // TODO:
-      // Save JWT / session
-      
+      // The login route sets the httpOnly session cookie; there is no
+      // client-side token to store.
     } catch (error) {
       console.error("Login error:", error);
 
@@ -236,6 +295,38 @@ export default function Login() {
               >
                 {serverMessage}
               </p>
+            )}
+
+            {DEMO_MODE && (
+              <div className="mt-6 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-indigo-200">
+                    Demo mode
+                  </p>
+                  <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[11px] font-medium text-indigo-200">
+                    local
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-indigo-100/70">
+                  One-click accounts for the exhibition. Password:{" "}
+                  {DEMO_PASSWORD}
+                </p>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {(Object.keys(DEMO_ACCOUNTS) as DemoRole[]).map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => void demoLogin(role)}
+                      disabled={demoLoading !== null}
+                      className="rounded-lg border border-white/10 bg-[#1e1c2b] px-3 py-2 text-xs font-medium text-zinc-100 transition hover:bg-[#26243a] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {demoLoading === role
+                        ? "Signing in..."
+                        : `Enter as ${DEMO_ROLE_LABELS[role]}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
 
             <div className="flex items-center gap-3 pt-2">

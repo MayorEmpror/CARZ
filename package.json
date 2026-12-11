@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "socket": "tsx server/socket.ts",
-    "lint": "eslint"
+    "lint": "eslint",
+    "seed:demo": "tsx scripts/seed-demo.mts"
   },
   "dependencies": {
     "@react-google-maps/api": "^2.20.8",
