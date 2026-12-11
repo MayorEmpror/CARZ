@@ -321,8 +321,9 @@ export default function DriverDashboard({
     // viewport width, so it would overflow horizontally by exactly the sidebar's
     // width and push the map off-screen. The shell already owns the viewport
     // height, so filling the parent is what we want.
-    // The three columns (inbox / map / decision rail) are sized in minmax() rather
-    // than fixed pixels. They used to be `400px_1fr_380px`, which was fine when
+    // The inbox and the map+rail are the two outer columns, sized in minmax()
+    // rather than fixed pixels; inside the map+rail column the map and the
+    // decision rail are split. They used to be `400px_1fr_380px`, which was fine when
     // this screen owned the whole viewport but left the map with only ~244px once
     // a 256px sidebar was added beside it — the map is the thing a driver opens
     // this screen to look at, and it was the column being squeezed.
@@ -332,10 +333,19 @@ export default function DriverDashboard({
     // instead of being the leftover remainder. max-w-[1920px] and the auto
     // margins keep it centred on ultrawide displays rather than stretching the
     // columns indefinitely.
-    <div className="h-full w-full overflow-hidden bg-black">
-      <div className="relative z-10 mx-auto grid h-full max-w-[1920px] grid-cols-1 font-sans lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)_minmax(320px,380px)]">
+    //
+    // Below xl the two-column split is the problem: at 1024-1279 the fixed
+    // side columns leave the map only a few hundred pixels wide, and below lg
+    // the single-column grid's h-full rows collapse to content height - the
+    // map measured 120x125 in a 756x413 window. So below xl the dashboard is
+    // a vertically scrolling stack: inbox (max 55vh), map (60vh, min 420px)
+    // and decision rail (max 55vh). The map always has a real height. At xl
+    // the two-column layout returns with narrower side columns so the map keeps the
+    // width remainder.
+    <div className="h-full w-full overflow-y-auto bg-black xl:overflow-hidden">
+      <div className="relative z-10 mx-auto grid min-h-full max-w-[1920px] grid-cols-1 font-sans xl:h-full xl:grid-cols-[minmax(280px,320px)_minmax(0,1fr)]">
         {/* ───────────────── Inbox ───────────────── */}
-        <section className="flex h-full min-h-0 flex-col border-r border-[#1F1F1F] bg-[#0D0D0D]">
+        <section className="flex max-h-[55vh] min-h-0 flex-col border-b border-[#1F1F1F] bg-[#0D0D0D] xl:h-full xl:border-b-0 xl:border-r">
           <header className="shrink-0 border-b border-[#1F1F1F] px-6 pb-4 pt-6">
             <div className="mb-1 flex items-center gap-2.5">
               <h1 className="text-[22px] font-bold tracking-tight text-[#F5F5F5]">
@@ -416,8 +426,8 @@ export default function DriverDashboard({
             route is always visible no matter how tall the panels grow — which
             they do, because the summary card grows with the customer's notes.
           */}
-        <section className="grid h-full min-h-0 grid-cols-[1fr_380px]">
-          <div className="relative h-full min-h-0 overflow-hidden bg-black">
+        <section className="grid min-h-0 grid-cols-1 xl:h-full xl:grid-cols-[1fr_340px]">
+          <div className="relative h-[60vh] min-h-[420px] overflow-hidden bg-black xl:h-full xl:min-h-0">
             <div className="absolute inset-0 z-0">
               <TripMap
                 route={null}
@@ -432,7 +442,7 @@ export default function DriverDashboard({
           {/* z-[1200] is deliberate and copied from the showroom: Leaflet's own
               panes and controls use z-index values up to 1000, so anything
               lower can get painted over by the map. */}
-          <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto border-l border-white/10 bg-[#0D0D0D] p-5">
+          <div className="flex max-h-[55vh] min-h-0 flex-col gap-4 overflow-y-auto border-t border-white/10 bg-[#0D0D0D] p-5 xl:h-full xl:min-h-0 xl:border-l xl:border-t-0">
             <OrderSummaryCard
               order={selectedOrder}
               loading={selection != null && !selectedOrder && activeError == null}
