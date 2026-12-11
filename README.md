@@ -273,9 +273,43 @@ docker compose up
 
 Run migrations or initialize the database schema:
 
+Create the database (if it does not exist):
+
 ```bash
-psql < schema.sql
+docker exec -it car-rental-db createdb -U postgres car_rental
 ```
+
+Run the schema migration (creates every table; safe to re-run):
+
+```bash
+pnpm run migrate
+```
+
+Load the demo data (recommended for the exhibition):
+
+```bash
+pnpm run seed:demo
+```
+
+Then start the app:
+
+```bash
+pnpm dev
+```
+
+### Demo mode
+
+Set `NEXT_PUBLIC_DEMO_MODE=true` to show one-click Customer/Owner/Driver
+buttons on `/login`:
+
+```bash
+NEXT_PUBLIC_DEMO_MODE=true pnpm dev
+```
+
+`pnpm run seed:demo` creates `customer1@`, `owner1@`, and `driver1@`
+(`@demo.example.com`) with the password `demo1234`. The buttons sign in
+directly; customers land on `/showroom`, owners on `/dashboard`, drivers on
+`/driver`.
 
 ---
 
