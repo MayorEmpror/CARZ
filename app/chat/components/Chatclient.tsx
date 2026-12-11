@@ -38,7 +38,7 @@ interface CurrentUser {
 interface ChatClientProps {
   conversationId: number;
   currentUser: CurrentUser;
-  car: Car[];
+  car: Car;
   members?: ConversationMember[];
   media?: ConversationFile[];
   documents?: ConversationFile[];
@@ -92,7 +92,7 @@ function DetailRow({
   value,
   mono = false,
 }: {
-  icon: React.ElementType;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   label: string;
   value: React.ReactNode;
   mono?: boolean;

@@ -1,8 +1,8 @@
-import dotenv from "dotenv";
+ import dotenv from "dotenv";
 dotenv.config({ path: ".env.local" });
 
 import { createServer } from "http";
-import { Server, Socket } from "socket.io";
+import { Server, DefaultEventsMap } from "socket.io";
 import { Pool } from "pg";
 
 const pool = new Pool({
@@ -10,13 +10,6 @@ const pool = new Pool({
 });
 
 const httpServer = createServer();
-
-const io = new Server(httpServer, {
-  cors: {
-    origin: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-    credentials: true,
-  },
-});
 
 // ---------------------------------------------------------------------
 // Types
@@ -26,16 +19,24 @@ interface AuthedUser {
   full_name: string;
 }
 
-// Augment socket.data with the authenticated user, filled in by the
-// auth middleware below. Every handler can trust this — it's never
-// taken from anything the client sends after the handshake.
-declare module "socket.io" {
-  interface Socket {
-    data: {
-      user: AuthedUser;
-    };
-  }
+// Socket.IO's fourth generic carries per-connection data. Using the generic
+// (instead of augmenting Socket.data) avoids conflicting with the library's
+// own SocketData type.
+interface AuthedSocketData {
+  user: AuthedUser;
 }
+
+const io = new Server<
+  DefaultEventsMap,
+  DefaultEventsMap,
+  DefaultEventsMap,
+  AuthedSocketData
+>(httpServer, {
+  cors: {
+    origin: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+    credentials: true,
+  },
+});
 
 // ---------------------------------------------------------------------
 // Resolve a session cookie value -> real user, straight from Postgres.
@@ -123,7 +124,7 @@ function markOffline(userId: number, socketId: string) {
   if (set.size === 0) onlineUsers.delete(userId);
 }
 
-io.on("connection", (socket: Socket) => {
+io.on("connection", (socket) => {
   const user = socket.data.user;
   console.log(`[socket] ${user.full_name} (user_id=${user.user_id}) connected — ${socket.id}`);
 

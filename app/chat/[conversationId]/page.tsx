@@ -23,10 +23,16 @@ export default async function ChatThreadPage({
   const { conversationId: rawId } = await params;
   const user = await requireUser();
   const conversationId = Number(rawId);
-  console.log(conversationId)
-  const car = await getCarById(conversationId)
-  
- 
+  const car = await getCarById(conversationId);
+
+  if (!car) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-black text-white">
+        Car not found
+      </div>
+    );
+  }
+
   return (
     <ChatClient
       conversationId={conversationId}

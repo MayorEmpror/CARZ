@@ -16,9 +16,7 @@ export async function GET(request: NextRequest) {
       "SELECT * from cars where car_id in ( SELECT car_id  from conversations where conversation_id = $1);",
       [Number(conv_id)]
     );
-    console.log("from the route : " + conv_id)
-     console.log("from the route, the result : " + result)
-     return NextResponse.json(result.rows[0] ?? null);
+    return NextResponse.json(result.rows[0] ?? null);
   } catch (err) {
     return NextResponse.json(
       { error:  "Database connection failed" },

@@ -19,7 +19,6 @@ type Car = {
   transmission: string
   price: string
   status: string
-  created_at: string
   rating: string
   rating_count: number
 }

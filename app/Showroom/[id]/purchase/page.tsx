@@ -31,8 +31,12 @@ export default async function Purchase({
     fuel_efficiency,
   } = car;
 
-  const downPayment = Math.round(price * 0.15);
-  const financedAmount = price - downPayment;
+  // `price` arrives as a decimal string from Postgres (pg returns numeric
+  // as a string), so convert once before arithmetic. The price display below
+  // can keep using the original string.
+  const numericPrice = Number(price);
+  const downPayment = Math.round(numericPrice * 0.15);
+  const financedAmount = numericPrice - downPayment;
   const monthly36 = Math.round(financedAmount / 36 * 1.04);
   const monthly60 = Math.round(financedAmount / 60 * 1.06);
 

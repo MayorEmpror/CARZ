@@ -34,15 +34,12 @@ export default function DashboardLayout ({
   customers,
   payments,
   user,
-  carswithperf, 
-  allCars,
-
+  carswithperf,
 }: {
   initialCars: Car[]  ;
   sales: Sales[]  ;
   customers: User[] ;
     payments: Payment[];
-    allCars: any;
   user : User;
     carswithperf: CarDetails[];
 

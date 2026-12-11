@@ -19,11 +19,12 @@ const TRANSMISSIONS = ["Automatic", "Manual"];
 type FormErrors = Partial<Record<keyof AddCarFormState, string>>;
 
 type Props = {
-  user_id: number;
+  /** Optional pre-fill; the dashboard passes the signed-in owner. */
+  user_id?: number;
 };
-export default function AddCar({ user_id }: Props) {
+export default function AddCar({ user_id = 0 }: Props) {
   const initialForm: AddCarFormState = {
-    owner_id: user_id, // TODO: replace with authenticated user id
+    owner_id: user_id,
     make: "",
     model: "",
     year: "",

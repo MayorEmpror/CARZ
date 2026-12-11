@@ -52,8 +52,8 @@ export default async function CarDetails({
           car={{
             make,
             model,
-            price,
-            rating,
+            price: Number(price),
+            rating: Number(rating),
             rating_count,
             top_speed,
             acceleration_0_100,

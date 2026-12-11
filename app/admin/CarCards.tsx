@@ -149,6 +149,7 @@ export function Demo() {
     rating_count: 132,
     image_url:
       "https://images.unsplash.com/photo-1555215695-3004980ad54e?q=80&w=1200&auto=format&fit=crop",
+    model_path: "",
     body_type: "Coupe",
     fuel_type: "Petrol",
     transmission: "Automatic",

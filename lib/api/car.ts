@@ -121,13 +121,14 @@ export async function getCarByUserId(user_id: number): Promise<Car[]> {
   return res.json();
 }
 
-export async function getCarById(conv_id: number): Promise<Car[]>{
- 
+export async function getCarById(conv_id: number): Promise<Car | null>{
   const res = await fetch(`${process.env.HOST}/api/getcarbyid?conv_id=${conv_id}`, {
     cache: "no-store",
     })
   if (!res.ok) {
       throw new Error("Failed to fetch the car")
   }
-  return res.json();
+  // The route returns a single car object (or null), not an array.
+  const car: Car | null = await res.json();
+  return car;
 }
