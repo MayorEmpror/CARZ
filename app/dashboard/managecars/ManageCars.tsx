@@ -297,22 +297,44 @@ export default function ManageCars({ user_id, carswithperf }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(
     carswithperf[0]?.car_id ?? null
   );
+  const [search, setSearch] = useState("");
+
+  // Filter the 3D fleet by car name (model) or make; the count and nodes
+  // follow the same list so the scene never shows cars the search excludes.
+  const filteredCars = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return carswithperf;
+    return carswithperf.filter(
+      (c) =>
+        c.model.toLowerCase().includes(term) || c.make.toLowerCase().includes(term)
+    );
+  }, [carswithperf, search]);
 
   const selectedCar =
     carswithperf.find((c) => c.car_id === selectedId) ?? null;
 
-
-
-
   return (
-    <div className="w-full h-full bg-[#0b0b0d] rounded-2xl border border-white/10 flex overflow-hidden">
+    <div className="w-full h-full bg-[#0b0b0d] rounded-2xl border border-white/10 flex flex-col overflow-hidden">
+      <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search cars by name…"
+          className="w-full max-w-xs rounded-md border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder-neutral-500 outline-none focus:border-white/30"
+        />
+        <span className="text-xs text-neutral-400">
+          {filteredCars.length} of {carswithperf.length}
+        </span>
+      </div>
+      <div className="flex-1 flex min-h-0">
       <div className="flex-1 relative">
       <Canvas>
   <color attach="background" args={["#0b0b0d"]} />
   <CameraRig camX={5} camY={0} camZ={12} fov={45} />
   <Suspense fallback={null}>
   <Scene
-              cars={carswithperf}
+              cars={filteredCars}
               selectedId={selectedId}
               setSelectedId={setSelectedId}
               radius={6}
@@ -320,11 +342,12 @@ export default function ManageCars({ user_id, carswithperf }: Props) {
             />
   </Suspense>
 </Canvas>
-           
+          
          
       </div>
       <div className="p-4">
         <PerformancePanel car={selectedCar} />
+      </div>
       </div>
     </div>
   );
