@@ -23,7 +23,7 @@ export default async function PaymentSuccessPage({ params }: PageProps) {
   const user = await requireUser();
   const rental = await getRental(id);
 
-  if (!rental || String(rental.customer_id) !== String(user.id)) {
+  if (!rental || String(rental.customer_id) !== String(user.user_id)) {
     redirect('/');
   }
 

@@ -1,4 +1,4 @@
-import { User } from "@/lib/types";
+import type { SessionUser } from "@/lib/IAM/session";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 type Props = {
-  user: User;
+  user: SessionUser;
 };
 
 /* ---------------- design tokens ----------------

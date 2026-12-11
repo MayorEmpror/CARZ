@@ -1,8 +1,16 @@
 import { cookies } from "next/headers";
 import pool from "../db";
 
+export interface SessionUser {
+  user_id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  role: string;
+  created_at: Date;
+}
 
-export async function getCurrentUser() {
+export async function getCurrentUser(): Promise<SessionUser | null> {
 
     const cookieStore = await cookies();
 
@@ -22,7 +30,9 @@ export async function getCurrentUser() {
             users.user_id,
             users.full_name,
             users.email,
-            users.role
+            users.phone,
+            users.role,
+            users.created_at
         FROM sessions
         JOIN users
         ON sessions.user_id = users.user_id

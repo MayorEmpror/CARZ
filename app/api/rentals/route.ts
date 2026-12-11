@@ -1,12 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
+import { getCurrentUser } from "@/lib/IAM/session";
+import { calculateFare } from "@/lib/hire/fare";
 
 export async function POST(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  }
+
   try {
     const body = await request.json();
 
+    // Only inputs that are not customer identity or pricing are read here.
+    // customer_id and the four price fields are deliberately omitted: the
+    // customer comes from the session and the price comes from
+    // calculateFare below. A crafted body cannot book as someone else or
+    // change the amount.
     const {
-      customer_id,
       car_id,
       start_time,
       end_time,
@@ -21,11 +32,6 @@ export async function POST(request: NextRequest) {
 
       distance_km,
       estimated_duration,
-
-      base_price,
-      distance_charge,
-      service_fee,
-      total_amount,
     } = body;
 
     // -----------------------------
@@ -33,7 +39,6 @@ export async function POST(request: NextRequest) {
     // -----------------------------
 
     if (
-      !customer_id ||
       !car_id ||
       !start_time ||
       !end_time ||
@@ -74,6 +79,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const distanceKm = Number(distance_km);
+    if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
+      return NextResponse.json(
+        { error: "A route distance is required to price the rental" },
+        { status: 400 }
+      );
+    }
+
+    const duration = Number(estimated_duration);
+    if (!Number.isFinite(duration) || duration < 0) {
+      return NextResponse.json(
+        { error: "Invalid estimated duration" },
+        { status: 400 }
+      );
+    }
+
+    // Single source of truth for the price, shared with the hire flow.
+    const fare = calculateFare(distanceKm);
+
     // -----------------------------
     // 3. Get database client
     // -----------------------------
@@ -93,7 +117,7 @@ export async function POST(request: NextRequest) {
         FROM users
         WHERE user_id = $1
         `,
-        [customer_id]
+        [user.user_id]
       );
 
       if (customerResult.rowCount === 0) {
@@ -250,7 +274,7 @@ export async function POST(request: NextRequest) {
         RETURNING *
         `,
         [
-          customer_id,
+          user.user_id,
           car_id,
 
           start_time,
@@ -264,13 +288,13 @@ export async function POST(request: NextRequest) {
           dropoff_latitude,
           dropoff_longitude,
 
-          distance_km,
-          estimated_duration,
+          distanceKm,
+          duration,
 
-          base_price,
-          distance_charge,
-          service_fee,
-          total_amount,
+          fare.base_fare,
+          fare.distance_charge,
+          fare.service_fee,
+          fare.total_fare,
         ]
       );
 

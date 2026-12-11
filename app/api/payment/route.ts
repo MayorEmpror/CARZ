@@ -1,17 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import pool from "@/lib/db";
+import { getCurrentUser } from "@/lib/IAM/session";
+import { unauthorized } from "@/lib/IAM/api";
 
-export async function GET(request: NextRequest) {
-  const owner_id = request.nextUrl.searchParams.get("owner_id");
-
-  if (!owner_id) {
-    return NextResponse.json(
-      { error: "owner_id is required" },
-      { status: 400 },
-    );
-  }
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
 
   try {
+    // The owner is the session user; the owner_id query param is ignored.
     const result = await pool.query(
       `SELECT p.*
 FROM payments p
@@ -25,7 +22,7 @@ LEFT JOIN cars c2
     ON pu.car_id = c2.car_id
 WHERE c1.owner_id = $1 
    OR c2.owner_id = $1;`,
-      [Number(owner_id)],
+      [user.user_id],
     );
 
     return NextResponse.json(result.rows);

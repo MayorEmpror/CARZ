@@ -1,6 +1,7 @@
 "use client";
 import Sidebar from "@/components/DashboardSideBar";
 import { NavItem, Sales, Car, User, Payment, CarDetails } from "@/lib/types";
+import type { SessionUser } from "@/lib/IAM/session";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import CustomerTab from "@/components/CustomersHandler"
@@ -40,7 +41,7 @@ export default function DashboardLayout ({
   sales: Sales[]  ;
   customers: User[] ;
     payments: Payment[];
-  user : User;
+  user : SessionUser;
     carswithperf: CarDetails[];
 
 }) {

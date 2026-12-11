@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { User } from "@/lib/types";
+import type { SessionUser } from "@/lib/IAM/session";
 import { Crown, MapPin, Building2 } from "lucide-react";
 
 interface Data {
-  user: User;
+  user: SessionUser;
 }
 
 export default function TopBar({ user }: Data) {

@@ -4,11 +4,9 @@
 // Creates a Stripe Checkout Session for an existing rental and returns its
 // hosted-page URL. Server-only — this is the one place STRIPE_SECRET_KEY
 // gets used, so it never reaches the browser.
-//
-// TODO: adjust these two imports to your real setup.
 import { NextRequest, NextResponse } from 'next/server';
 import { stripe } from '@/lib/stripe';
-import { requireUser } from '@/lib/IAM/validators';
+import { getCurrentUser } from "@/lib/IAM/session";
 import { getRental } from '@/lib/api/rentals'; // your existing server-side rental fetch
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -19,16 +17,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   // Re-verify the session user server-side — never trust a rental id alone.
-  const user = await requireUser();
-  
-  console.log("user now in payout : ", user.user_id)
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  }
+
   const rental = await getRental(rentalId);
-  console.log('[checkout-session debug]', {
-    rental_customer_id: rental?.customer_id,
-    rental_customer_id_type: typeof rental?.customer_id,
-    user_id: user?.id,
-    user_id_type: typeof user?.id,
-  });
   if (!rental) {
     return NextResponse.json({ error: 'Rental not found' }, { status: 404 });
   }
