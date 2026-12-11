@@ -8,11 +8,44 @@
 //
 // Register this URL in the Stripe dashboard (or `stripe listen` for local
 // dev) and set STRIPE_WEBHOOK_SECRET from what it gives you.
+import { NextRequest, NextResponse } from "next/server";
+import { stripe } from "@/lib/stripe";
+import pool from "@/lib/db";
+
+// The webhook is the only trusted payment signal: the success_url redirect can
+// be visited without paying, retried, or skipped if the tab closes. Keep every
+// status transition here rather than in the client.
 //
-// TODO: adjust the DB import to however you update a rental row.
-import { NextRequest, NextResponse } from 'next/server';
-import { stripe } from '@/lib/stripe';
-import { updateRentalStatus } from '@/lib/api/rentals'; // TODO: implement this — sets status + clears hold_expires_at
+// The UPDATE is inlined in this route instead of living in lib/api/rentals:
+// that module is imported by client components, and pulling pg/pool into the
+// client bundle would ship a native driver to the browser.
+type RentalStatus =
+  | "pending"
+  | "confirmed"
+  | "payment_pending"
+  | "paid"
+  | "active"
+  | "completed"
+  | "cancelled"
+  | "expired";
+
+async function updateRentalStatus(
+  rentalId: number,
+  status: RentalStatus,
+  stripePaymentIntentId?: string | null,
+): Promise<boolean> {
+  const result = await pool.query(
+    `UPDATE rentals
+     SET status = $1,
+         hold_expires_at = NULL,
+         stripe_payment_intent_id = COALESCE($2, stripe_payment_intent_id)
+     WHERE rental_id = $3
+     RETURNING rental_id`,
+    [status, stripePaymentIntentId ?? null, rentalId],
+  );
+
+  return result.rowCount === 1;
+}
 
 export async function POST(req: NextRequest) {
   const body = await req.text(); // must be the raw body for signature verification
@@ -44,11 +77,14 @@ export async function POST(req: NextRequest) {
       // synchronously; some methods settle asynchronously and fire
       // checkout.session.async_payment_succeeded instead (handled below).
       if (session.payment_status === 'paid') {
-        await updateRentalStatus(rentalId, {
-          status: 'confirmed',
-          hold_expires_at: null,
-          stripe_payment_intent_id: String(session.payment_intent),
-        });
+        const applied = await updateRentalStatus(
+          rentalId,
+          'paid',
+          String(session.payment_intent),
+        );
+        if (!applied) {
+          console.error('checkout.session.completed: rental no longer exists', rentalId);
+        }
       }
       break;
     }
@@ -57,11 +93,10 @@ export async function POST(req: NextRequest) {
       const session = event.data.object as import('stripe').Stripe.Checkout.Session;
       const rentalId = Number(session.metadata?.rental_id);
       if (Number.isFinite(rentalId)) {
-        await updateRentalStatus(rentalId, {
-          status: 'confirmed',
-          hold_expires_at: null,
-          stripe_payment_intent_id: String(session.payment_intent),
-        });
+        const applied = await updateRentalStatus(rentalId, 'paid', String(session.payment_intent));
+        if (!applied) {
+          console.error('checkout.session.async_payment_succeeded: rental no longer exists', rentalId);
+        }
       }
       break;
     }
@@ -71,7 +106,7 @@ export async function POST(req: NextRequest) {
       const session = event.data.object as import('stripe').Stripe.Checkout.Session;
       const rentalId = Number(session.metadata?.rental_id);
       if (Number.isFinite(rentalId)) {
-        await updateRentalStatus(rentalId, { status: 'cancelled' });
+        await updateRentalStatus(rentalId, 'cancelled');
       }
       break;
     }
