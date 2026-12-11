@@ -74,8 +74,7 @@ export default function DashboardLayout ({
     { tab: "addcar", label: "Catalog", icon: PlusCircle },
     { tab : "manage_cars", label : "Analytics", icon: Wrench},
   ];
-   console.log("user id : " + user.user_id)
-  return (
+   return (
     <div className="flex flex-col h-screen bg-black text-white">
       {/* HEADERS */}
       {/* <TopNavbar /> */}

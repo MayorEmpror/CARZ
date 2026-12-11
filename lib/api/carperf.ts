@@ -1,5 +1,5 @@
 import { Named_Car_Perf, Car_Perf, CustomRes, AddPerfFormData, CarDetails} from "@/lib/types"
-
+import { apiHeaders, apiUrl, type ApiFetchOptions } from "./fetchOptions";
 
 export async function getPerf(id: string): Promise<Car_Perf> {
   const res = await fetch(`${process.env.HOST}/api/carperf/${id}`, {
@@ -59,11 +59,18 @@ export async function AddCarPerformance(data: AddPerfFormData): Promise<CustomRe
   }
 }
 
-export async function getCarwithPerfByUserId(user_id: number): Promise<CarDetails[]> {
-  const res = await fetch(`${process.env.HOST}/api/getOwnerCarPerf?owner_id=${user_id}`, {
-    cache: "no-store",
-  });
-   console.log(res)
+export async function getCarwithPerfByUserId(
+  user_id: number,
+  options?: ApiFetchOptions
+): Promise<CarDetails[]> {
+  const res = await fetch(
+    apiUrl(options, `/api/getOwnerCarPerf?owner_id=${user_id}`),
+    {
+      cache: "no-store",
+      headers: apiHeaders(options),
+    }
+  );
+
   if (!res.ok) {
     throw new Error("Failed to fetch cars");
   }
