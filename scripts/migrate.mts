@@ -17,6 +17,7 @@ const FEATURE_MIGRATIONS = [
   "Database/hire.sql",
   "Database/carpool.sql",
   "Database/driver_profiles.sql",
+  "Database/seats.sql",
   "Database/stripe-payment-intent.sql",
 ];
 
