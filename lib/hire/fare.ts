@@ -62,3 +62,33 @@ export function calculateFare(distanceKm: number): FareBreakdown {
     total_fare: round2(baseFare + distanceCharge + serviceFee),
   };
 }
+
+/**
+ * Quote a per-day rental for `days` days.
+ *
+ * This is the car-rental counterpart to calculateFare: that one prices a
+ * hire-driver trip by distance, while a rental is priced by the car's daily
+ * rate and the number of days. Keeping both in one pure module means the
+ * estimate the assistant shows is the same arithmetic the booking form uses,
+ * and the model never computes a price.
+ */
+export function estimateRentalFare(
+  dailyPrice: number,
+  days: number,
+): { days: number; day_rate: number; subtotal: number; total: number } {
+  const rate = Number(dailyPrice);
+  const dayCount = Math.max(1, Math.floor(Number(days) || 1));
+
+  if (!Number.isFinite(rate) || rate <= 0) {
+    throw new Error("A positive daily price is required to quote a rental");
+  }
+
+  const subtotal = round2(rate * dayCount);
+
+  return {
+    days: dayCount,
+    day_rate: round2(rate),
+    subtotal,
+    total: subtotal,
+  };
+}
