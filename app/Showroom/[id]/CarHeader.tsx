@@ -6,12 +6,14 @@ import { useState } from "react"
 import { CarVisualizerState, CarVisualizerStateContext } from "./CarContext"
 import { carDetails } from "@/lib/api/car"
 import Image from "next/image"
+import { useSpecialistAnalysisOptional } from "@/components/specialist/SpecialistAnalysisProvider"
 
 const CarHeader = ({ id, model_path, mode }: { id: string, model_path: string, mode: "normal" | 'wireframe' }) => {
   const carVisualizerState = useState<CarVisualizerStateContext>({ mode: mode })
+  const analysis = useSpecialistAnalysisOptional()
   return (
     <CarVisualizerState.Provider value={carVisualizerState}>
-      <CarModelViewer modelUrl={model_path}/>
+      <CarModelViewer modelUrl={model_path} issues={analysis?.issues ?? []} />
 
       {/* Top nav */}
       <div className="sticky">

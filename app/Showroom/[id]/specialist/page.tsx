@@ -1,6 +1,8 @@
 import { carDetails } from "@/lib/api/car";
 import CarHeader from "../CarHeader"
 import CostEstimator from "./CostEstimator";
+import { SpecialistAnalysisProvider } from "@/components/specialist/SpecialistAnalysisProvider";
+import SpecialistAnalysisPanel from "@/components/specialist/SpecialistAnalysisPanel";
 
 const specialists = [
   { name: "James Carter", role: "Engine Specialist", rating: 4.9, rate: "$85/hr" },
@@ -39,16 +41,23 @@ export default async function CarDetails({
     torque,
     fuel_efficiency,
     model_path,
+    created_at,
   } = carperf;
 
-  return (
-    <div className="min-h-screen bg-[#0B0B10] text-white flex">
-      <div className="flex-1">
-        <CarHeader model_path={model_path} id={id} mode="wireframe" />
-      </div>
+  const carId = Number(id);
+  const delayMs = 7000 + (carId % 6) * 1000;
 
-      <aside className="w-80 shrink-0 border-l border-white/10 p-4 space-y-6 bg-white/5 backdrop-blur-md overflow-y-auto">
-        <CostEstimator
+  return (
+    <SpecialistAnalysisProvider carId={carId} createdAt={created_at} delayMs={delayMs}>
+      <div className="min-h-screen bg-[#0B0B10] text-white flex">
+        <div className="flex-1">
+          <CarHeader model_path={model_path} id={id} mode="wireframe" />
+        </div>
+
+        <aside className="w-80 shrink-0 border-l border-white/10 p-4 space-y-6 bg-white/5 backdrop-blur-md overflow-y-auto">
+          <SpecialistAnalysisPanel createdAt={created_at} />
+
+          <CostEstimator
           car={{
             make,
             model,
@@ -84,6 +93,7 @@ export default async function CarDetails({
           </div>
         </div>
       </aside>
-    </div>
+      </div>
+    </SpecialistAnalysisProvider>
   );
 }
