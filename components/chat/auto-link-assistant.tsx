@@ -61,6 +61,9 @@ export function AutoLinkAssistant() {
             })),
             { id: userMessage.id, role: "user", parts: [{ type: "text", text: value }] },
           ],
+          // Read at send time so the panel follows the user as they navigate
+          // between the showroom, dashboard and rental pages.
+          pathname: window.location.pathname,
         }),
       });
 

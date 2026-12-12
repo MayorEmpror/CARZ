@@ -10,6 +10,7 @@ import {
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { z } from "zod";
 import { executeSearchCars } from "@/lib/chat/search-cars";
+import { getPageContext } from "@/lib/chat/page-context";
 import { searchCarsParams } from "@/lib/chat/types";
 
 export const runtime = "nodejs";
@@ -37,7 +38,7 @@ function isRateLimited(ip: string): boolean {
   return recent.length > RATE_LIMIT;
 }
 
-const systemPrompt = [
+const baseSystemPrompt = [
   "You are AutoLink, a friendly car-rental assistant.",
   "Always use the searchCars tool for any car request. Never invent cars, prices or availability.",
   "If the request has no filters at all, ask one short clarifying question. If it has a price or a car type, search now and assume a 1-day rental, mentioning that assumption.",
@@ -56,7 +57,11 @@ const searchTools = {
   },
 };
 
-async function makeResult(model: LanguageModel, messages: UIMessage[]) {
+async function makeResult(
+  model: LanguageModel,
+  messages: UIMessage[],
+  systemPrompt: string,
+) {
   return streamText({
     model,
     system: systemPrompt,
@@ -212,9 +217,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }
 
-  let body: { messages?: UIMessage[] };
+  let body: { messages?: UIMessage[]; pathname?: string };
   try {
-    body = (await req.json()) as { messages?: UIMessage[] };
+    body = (await req.json()) as { messages?: UIMessage[]; pathname?: string };
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
@@ -229,6 +234,18 @@ export async function POST(req: NextRequest) {
           .join(" ")
       : "";
 
+  const pageContext = await getPageContext(
+    typeof body.pathname === "string" ? body.pathname : undefined,
+  );
+  const systemPrompt = [
+    baseSystemPrompt,
+    pageContext
+      ? `The user is currently on this page:\n${pageContext}\nWhen they refer to "this car", "this one", the current listing or ask about its price or specs, use the page context. Any other car request still uses searchCars.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
   const apiKey = process.env.OPENROUTER_API_KEY ?? process.env.OPENROUTER;
 
   const hasLetters = /[A-Za-z\u0600-\u06FF]/.test(userText);
@@ -239,6 +256,18 @@ export async function POST(req: NextRequest) {
   }
 
   if (!apiKey) {
+    const asksAboutPage =
+      pageContext &&
+      /\b(this car|this one|on this page|current car|what'?s the price|how much is|what car is this|which car is this)\b/i.test(
+        userText,
+      );
+
+    if (asksAboutPage) {
+      return fallbackStream(
+        `${pageContext} I can also compare other cars — tell me a budget or how many seats you need.`,
+      );
+    }
+
     const parsed = parseFallbackRequest(userText);
     const result = await executeSearchCars(parsed);
     return fallbackStream(fallbackReply(result.cars));
@@ -250,7 +279,7 @@ export async function POST(req: NextRequest) {
 
   return withModelFallback(
     messages,
-    async () => (await makeResult(primary, messages)).toUIMessageStreamResponse(),
-    async () => (await makeResult(fallback, messages)).toUIMessageStreamResponse(),
+    async () => (await makeResult(primary, messages, systemPrompt)).toUIMessageStreamResponse(),
+    async () => (await makeResult(fallback, messages, systemPrompt)).toUIMessageStreamResponse(),
   );
 }
