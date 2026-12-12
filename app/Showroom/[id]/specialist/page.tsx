@@ -5,16 +5,7 @@ import { SpecialistAnalysisProvider } from "@/components/specialist/SpecialistAn
 import SpecialistAnalysisPanel from "@/components/specialist/SpecialistAnalysisPanel";
 import { getCurrentUser } from "@/lib/IAM/session";
 import { getAnalysisQuota } from "@/lib/specialist/credits";
-
-const specialists = [
-  { name: "James Carter", role: "Engine Specialist", rating: 4.9, rate: "$85/hr" },
-  { name: "Aisha Patel", role: "Bodywork & Paint", rating: 4.7, rate: "$70/hr" },
-  { name: "Marco Rossi", role: "Electrical Systems", rating: 4.8, rate: "$90/hr" },
-  { name: "Sofia Nguyen", role: "Transmission", rating: 4.6, rate: "$80/hr" },
-  { name: "Daniel Osei", role: "Suspension & Handling", rating: 4.8, rate: "$75/hr" },
-  { name: "Liam O'Connor", role: "Diagnostics", rating: 4.9, rate: "$65/hr" },
-  { name: "Priya Sharma", role: "Detailing", rating: 4.5, rate: "$55/hr" },
-];
+import { SPECIALISTS } from "@/lib/specialist/roster";
 
 export default async function CarDetails({
   params,
@@ -56,6 +47,7 @@ export default async function CarDetails({
     <SpecialistAnalysisProvider
       carId={carId}
       userId={user?.user_id ?? null}
+      userName={user?.full_name ?? null}
       initialPlan={quota.plan}
       initialCredits={quota.credits}
       initialResetAt={quota.resetAt}
@@ -88,7 +80,7 @@ export default async function CarDetails({
             Specialists
           </h3>
           <div className="space-y-3">
-            {specialists.map((s) => (
+            {SPECIALISTS.map((s) => (
               <div
                 key={s.name}
                 className="p-3 rounded-xl bg-white/5 border border-white/10"

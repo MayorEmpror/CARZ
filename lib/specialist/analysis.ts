@@ -1,5 +1,10 @@
 export type IssueSeverity = "minor" | "moderate" | "severe";
 
+export type SpecialistAnalyst = {
+  name: string;
+  role: string;
+};
+
 export type SpecialistIssue = {
   id: string;
   severity: IssueSeverity;

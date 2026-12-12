@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, Clock, Lock, RefreshCw, ScanLine } from "lucide-react";
+import { CheckCircle2, Clock, Lock, Play, RefreshCw, ScanLine, Users } from "lucide-react";
 import type { IssueSeverity } from "@/lib/specialist/analysis";
 import { useSpecialistAnalysis } from "./SpecialistAnalysisProvider";
 
@@ -34,6 +34,15 @@ function formatReset(resetAt: string | null) {
   });
 }
 
+function getInitials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+}
+
 export default function SpecialistAnalysisPanel({
   createdAt,
 }: {
@@ -48,7 +57,11 @@ export default function SpecialistAnalysisPanel({
     resetAt,
     message,
     isSignedIn,
-    rerun,
+    userName,
+    analyst,
+    userAvatarUrl,
+    stage,
+    start,
   } = useSpecialistAnalysis();
 
   const createdAtTime = new Date(createdAt).getTime();
@@ -61,6 +74,10 @@ export default function SpecialistAnalysisPanel({
     status === "locked" && isSignedIn && plan === "free" && credits === 0;
   const canRerun =
     status === "complete" && (plan === "pro" || (credits ?? 0) > 0);
+  const canStart =
+    status === "idle" &&
+    isSignedIn &&
+    (plan === "pro" || (credits ?? 0) > 0);
 
   return (
     <section className="p-4 rounded-xl bg-white/5 border border-white/10">
@@ -91,13 +108,55 @@ export default function SpecialistAnalysisPanel({
           </span>
         ) : (
           <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2 py-1 text-[10px] font-medium text-neutral-400">
-            <Clock className="h-3 w-3" />
-            Starting
+            <Play className="h-3 w-3" />
+            Ready
           </span>
         )}
       </div>
 
-      {status === "pending" && (
+      {(status === "pending" || status === "complete") && userName && analyst && (
+        <div className="mt-3 flex items-center gap-3 rounded-lg border border-white/10 bg-black/20 p-2">
+          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-white/10">
+            {userAvatarUrl ? (
+              <img
+                src={userAvatarUrl}
+                alt={`Random portrait for ${userName}`}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span className="flex h-full w-full items-center justify-center text-[10px] font-semibold text-neutral-300">
+                {getInitials(userName)}
+              </span>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-medium text-neutral-100">
+              Prepared for {userName}
+            </p>
+            <p className="truncate text-[10px] text-neutral-400">
+              {analyst
+                ? `Analyzed by ${analyst.name} · ${analyst.role}`
+                : "Analysts are assigning the inspection"}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {status === "pending" && stage === "preparing" && (
+        <div className="mt-4 flex items-center gap-2 text-xs text-neutral-300">
+          <ScanLine className="h-3.5 w-3.5 text-indigo-300 animate-pulse" />
+          Starting analysis…
+        </div>
+      )}
+
+      {status === "pending" && stage === "assigning" && (
+        <div className="mt-4 flex items-center gap-2 text-xs text-neutral-300">
+          <Users className="h-3.5 w-3.5 text-indigo-300 animate-pulse" />
+          {message || "Assigning an analyst…"}
+        </div>
+      )}
+
+      {status === "pending" && stage === "scanning" && (
         <>
           <div className="mt-4 flex items-center gap-2 text-xs text-neutral-300">
             <ScanLine className="h-3.5 w-3.5 text-indigo-300 animate-pulse" />
@@ -145,7 +204,35 @@ export default function SpecialistAnalysisPanel({
       )}
 
       {status === "idle" && (
-        <p className="mt-3 text-xs text-neutral-400">Starting analysis…</p>
+        <div className="mt-3">
+          {canStart ? (
+            <button
+              type="button"
+              onClick={start}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3 py-2 text-[11px] font-medium text-white transition hover:bg-indigo-400"
+            >
+              <Play className="h-3.5 w-3.5" />
+              Start analysis
+            </button>
+          ) : !isSignedIn ? (
+            <div>
+              <p className="text-xs text-neutral-400">
+                Sign in to run an analysis.
+              </p>
+              <Link
+                href="/login"
+                className="mt-2 inline-flex rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-neutral-200 transition hover:bg-white/10"
+              >
+                Sign in
+              </Link>
+            </div>
+          ) : (
+            <p className="text-xs text-neutral-400">
+              No analysis credits left
+              {resetAt ? ` · resets at ${formatReset(resetAt)}` : ""}.
+            </p>
+          )}
+        </div>
       )}
 
       {status === "complete" && (
@@ -189,7 +276,7 @@ export default function SpecialistAnalysisPanel({
             </p>
             <button
               type="button"
-              onClick={rerun}
+              onClick={start}
               disabled={!canRerun}
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-neutral-300 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
