@@ -30,10 +30,12 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Providers>
-          {children}
-          <AutoLinkAssistant />
-        </Providers>
+        <Providers>{children}</Providers>
+        {/* Outside the transition router on purpose: the router wraps page
+            content in transformed layers, and a fixed element inside a
+            transformed ancestor is positioned against that ancestor instead
+            of the viewport (which breaks the floating button on iOS). */}
+        <AutoLinkAssistant />
       </body>
     </html>
   );
