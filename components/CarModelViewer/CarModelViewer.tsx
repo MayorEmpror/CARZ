@@ -163,7 +163,7 @@ function IssueMarkers({
   });
 
   return (
-    <group raycast={() => null}>
+    <group raycast={() => null} renderOrder={10}>
       {points.map((point, index) => {
         const issue = issues[index];
         return (
@@ -173,13 +173,21 @@ function IssueMarkers({
                 nodes.current[index] = node;
               }}
             >
-              <mesh>
+              <mesh renderOrder={10}>
                 <sphereGeometry args={[1.1, 16, 16]} />
-                <meshBasicMaterial color={SEVERITY_COLORS[issue.severity]} />
+                <meshBasicMaterial
+                  color={SEVERITY_COLORS[issue.severity]}
+                  depthTest={false}
+                  depthWrite={false}
+                />
               </mesh>
-              <mesh>
+              <mesh renderOrder={10}>
                 <torusGeometry args={[2.1, 0.12, 8, 32]} />
-                <meshBasicMaterial color={SEVERITY_COLORS[issue.severity]} />
+                <meshBasicMaterial
+                  color={SEVERITY_COLORS[issue.severity]}
+                  depthTest={false}
+                  depthWrite={false}
+                />
               </mesh>
             </group>
           </Billboard>
@@ -204,13 +212,25 @@ function IssueMarkers({
               ]}
             />
           </bufferGeometry>
-          <lineBasicMaterial color="#67e8f9" transparent opacity={0.65} />
+          <lineBasicMaterial
+            color="#67e8f9"
+            transparent
+            opacity={0.65}
+            depthTest={false}
+            depthWrite={false}
+          />
         </line>
       ))}
 
-      <mesh position={center}>
+      <mesh position={center} renderOrder={10}>
         <octahedronGeometry args={[0.9, 0]} />
-        <meshBasicMaterial color="#22d3ee" transparent opacity={0.9} />
+        <meshBasicMaterial
+          color="#22d3ee"
+          transparent
+          opacity={0.9}
+          depthTest={false}
+          depthWrite={false}
+        />
       </mesh>
     </group>
   );
