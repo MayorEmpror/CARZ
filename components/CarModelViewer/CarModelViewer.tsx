@@ -10,6 +10,7 @@ import {
   useGLTF,
   MeshReflectorMaterial,
   Effects,
+  Billboard,
 } from "@react-three/drei";
 import { EffectComposer, SSAO } from "@react-three/postprocessing";
 import { useCarVisualizer } from "@/app/showroom/[id]/CarContext";
@@ -166,22 +167,22 @@ function IssueMarkers({
       {points.map((point, index) => {
         const issue = issues[index];
         return (
-          <group
-            key={issue.id}
-            position={point}
-            ref={(node) => {
-              nodes.current[index] = node;
-            }}
-          >
-            <mesh>
-              <sphereGeometry args={[1.1, 16, 16]} />
-              <meshBasicMaterial color={SEVERITY_COLORS[issue.severity]} />
-            </mesh>
-            <mesh>
-              <torusGeometry args={[2.1, 0.12, 8, 32]} />
-              <meshBasicMaterial color={SEVERITY_COLORS[issue.severity]} />
-            </mesh>
-          </group>
+          <Billboard key={issue.id} position={point}>
+            <group
+              ref={(node) => {
+                nodes.current[index] = node;
+              }}
+            >
+              <mesh>
+                <sphereGeometry args={[1.1, 16, 16]} />
+                <meshBasicMaterial color={SEVERITY_COLORS[issue.severity]} />
+              </mesh>
+              <mesh>
+                <torusGeometry args={[2.1, 0.12, 8, 32]} />
+                <meshBasicMaterial color={SEVERITY_COLORS[issue.severity]} />
+              </mesh>
+            </group>
+          </Billboard>
         );
       })}
 
