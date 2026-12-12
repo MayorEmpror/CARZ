@@ -340,10 +340,10 @@ export default function HirePanel({
         {renderPickupField && renderDropoffField ? (
           <div className="mb-3 flex flex-col gap-2">
             <Field label="From">
-              <div className="relative z-[1200]">{renderPickupField()}</div>
+              <div className="relative">{renderPickupField()}</div>
             </Field>
             <Field label="To">
-              <div className="relative z-[1200]">{renderDropoffField()}</div>
+              <div className="relative">{renderDropoffField()}</div>
             </Field>
           </div>
         ) : (
