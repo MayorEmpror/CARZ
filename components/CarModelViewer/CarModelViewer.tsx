@@ -148,7 +148,6 @@ function IssueMarkers({
     [issues, bounds],
   );
 
-  const center = useMemo(() => bounds.getCenter(new THREE.Vector3()), [bounds]);
   const nodes = useRef<Array<THREE.Group | null>>([]);
 
   useFrame((state) => {
@@ -193,45 +192,6 @@ function IssueMarkers({
           </Billboard>
         );
       })}
-
-      {points.map((point, index) => (
-        <line key={`spoke-${index}`}>
-          <bufferGeometry>
-            <bufferAttribute
-              attach="attributes-position"
-              args={[
-                new Float32Array([
-                  point.x,
-                  point.y,
-                  point.z,
-                  center.x,
-                  center.y,
-                  center.z,
-                ]),
-                3,
-              ]}
-            />
-          </bufferGeometry>
-          <lineBasicMaterial
-            color="#67e8f9"
-            transparent
-            opacity={0.65}
-            depthTest={false}
-            depthWrite={false}
-          />
-        </line>
-      ))}
-
-      <mesh position={center} renderOrder={10}>
-        <octahedronGeometry args={[0.9, 0]} />
-        <meshBasicMaterial
-          color="#22d3ee"
-          transparent
-          opacity={0.9}
-          depthTest={false}
-          depthWrite={false}
-        />
-      </mesh>
     </group>
   );
 }
