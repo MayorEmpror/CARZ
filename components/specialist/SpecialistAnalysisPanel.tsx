@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckCircle2, Clock, RefreshCw, ScanLine } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, Clock, Lock, RefreshCw, ScanLine } from "lucide-react";
 import type { IssueSeverity } from "@/lib/specialist/analysis";
 import { useSpecialistAnalysis } from "./SpecialistAnalysisProvider";
 
@@ -25,17 +26,41 @@ const SEVERITY_STYLES: Record<
   },
 };
 
+function formatReset(resetAt: string | null) {
+  if (!resetAt) return null;
+  return new Date(resetAt).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function SpecialistAnalysisPanel({
   createdAt,
 }: {
   createdAt: string | Date;
 }) {
-  const { status, issues, progress, rerun } = useSpecialistAnalysis();
+  const {
+    status,
+    issues,
+    progress,
+    plan,
+    credits,
+    resetAt,
+    message,
+    isSignedIn,
+    rerun,
+  } = useSpecialistAnalysis();
 
   const createdAtTime = new Date(createdAt).getTime();
   const isNew =
     Number.isFinite(createdAtTime) &&
     Date.now() - createdAtTime < 30 * 24 * 60 * 60 * 1000;
+
+  const creditsLabel = credits === null ? "unlimited" : `${credits} left`;
+  const noFreeCredits =
+    status === "locked" && isSignedIn && plan === "free" && credits === 0;
+  const canRerun =
+    status === "complete" && (plan === "pro" || (credits ?? 0) > 0);
 
   return (
     <section className="p-4 rounded-xl bg-white/5 border border-white/10">
@@ -45,7 +70,8 @@ export default function SpecialistAnalysisPanel({
             Specialist Analysis
           </h3>
           <p className="mt-1 text-[11px] text-neutral-400">
-            {isNew ? "New listing" : "Pre-inspection"} · wireframe scan
+            {isNew ? "New listing" : "Pre-inspection"} ·{" "}
+            {plan === "pro" ? "Pro" : "Free"} · {creditsLabel}
           </p>
         </div>
         {status === "pending" ? (
@@ -53,19 +79,31 @@ export default function SpecialistAnalysisPanel({
             <Clock className="h-3 w-3" />
             Pending
           </span>
-        ) : (
+        ) : status === "complete" ? (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] font-medium text-emerald-300">
             <CheckCircle2 className="h-3 w-3" />
             Complete
           </span>
+        ) : status === "locked" ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2 py-1 text-[10px] font-medium text-amber-300">
+            <Lock className="h-3 w-3" />
+            Locked
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2 py-1 text-[10px] font-medium text-neutral-400">
+            <Clock className="h-3 w-3" />
+            Starting
+          </span>
         )}
       </div>
 
-      {status === "pending" ? (
+      {status === "pending" && (
         <>
           <div className="mt-4 flex items-center gap-2 text-xs text-neutral-300">
             <ScanLine className="h-3.5 w-3.5 text-indigo-300 animate-pulse" />
-            Specialists are scanning the car
+            {plan === "pro"
+              ? "Pro specialists are scanning the car"
+              : "Specialists are scanning the car"}
           </div>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
             <div
@@ -74,10 +112,43 @@ export default function SpecialistAnalysisPanel({
             />
           </div>
           <p className="mt-2 text-[11px] text-neutral-500">
-            {Math.round(progress)}% · findings will appear on the wireframe
+            {Math.round(progress)}% ·{" "}
+            {plan === "pro"
+              ? "Pro analysis"
+              : "Free analysis can take up to 30s"}
           </p>
         </>
-      ) : (
+      )}
+
+      {status === "locked" && (
+        <>
+          <div className="mt-4 flex items-center gap-2 text-xs text-amber-200">
+            <Lock className="h-3.5 w-3.5" />
+            {isSignedIn ? "Analysis locked" : "Sign in required"}
+          </div>
+          <p className="mt-2 text-xs text-neutral-300">{message}</p>
+          {!isSignedIn ? (
+            <Link
+              href="/login"
+              className="mt-3 inline-flex rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-neutral-200 transition hover:bg-white/10"
+            >
+              Sign in to run an analysis
+            </Link>
+          ) : noFreeCredits ? (
+            <p className="mt-2 text-[11px] text-neutral-400">
+              Your free allowance resets at {formatReset(resetAt) ?? "—"}.
+            </p>
+          ) : (
+            <p className="mt-2 text-[11px] text-neutral-400">{message}</p>
+          )}
+        </>
+      )}
+
+      {status === "idle" && (
+        <p className="mt-3 text-xs text-neutral-400">Starting analysis…</p>
+      )}
+
+      {status === "complete" && (
         <>
           <p className="mt-3 text-xs text-emerald-300">
             {issues.length} issue{issues.length === 1 ? "" : "s"} found
@@ -110,14 +181,22 @@ export default function SpecialistAnalysisPanel({
               );
             })}
           </ul>
-          <button
-            type="button"
-            onClick={rerun}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-neutral-300 transition hover:bg-white/10 hover:text-white"
-          >
-            <RefreshCw className="h-3 w-3" />
-            Re-run analysis
-          </button>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <p className="text-[10px] text-neutral-500">
+              {plan === "pro"
+                ? "Pro · unlimited"
+                : `${credits ?? 0} credit${(credits ?? 0) === 1 ? "" : "s"} left`}
+            </p>
+            <button
+              type="button"
+              onClick={rerun}
+              disabled={!canRerun}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-neutral-300 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <RefreshCw className="h-3 w-3" />
+              {canRerun ? "Re-run analysis" : "No credits left"}
+            </button>
+          </div>
         </>
       )}
     </section>

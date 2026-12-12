@@ -3,6 +3,8 @@ import CarHeader from "../CarHeader"
 import CostEstimator from "./CostEstimator";
 import { SpecialistAnalysisProvider } from "@/components/specialist/SpecialistAnalysisProvider";
 import SpecialistAnalysisPanel from "@/components/specialist/SpecialistAnalysisPanel";
+import { getCurrentUser } from "@/lib/IAM/session";
+import { getAnalysisQuota } from "@/lib/specialist/credits";
 
 const specialists = [
   { name: "James Carter", role: "Engine Specialist", rating: 4.9, rate: "$85/hr" },
@@ -45,10 +47,19 @@ export default async function CarDetails({
   } = carperf;
 
   const carId = Number(id);
-  const delayMs = 7000 + (carId % 6) * 1000;
+  const user = await getCurrentUser();
+  const quota = user
+    ? await getAnalysisQuota(user.user_id)
+    : { plan: "free" as const, credits: 0, resetAt: null };
 
   return (
-    <SpecialistAnalysisProvider carId={carId} createdAt={created_at} delayMs={delayMs}>
+    <SpecialistAnalysisProvider
+      carId={carId}
+      userId={user?.user_id ?? null}
+      initialPlan={quota.plan}
+      initialCredits={quota.credits}
+      initialResetAt={quota.resetAt}
+    >
       <div className="min-h-screen bg-[#0B0B10] text-white flex">
         <div className="flex-1">
           <CarHeader model_path={model_path} id={id} mode="wireframe" />

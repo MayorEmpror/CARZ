@@ -19,6 +19,7 @@ const FEATURE_MIGRATIONS = [
   "Database/driver_profiles.sql",
   "Database/seats.sql",
   "Database/stripe-payment-intent.sql",
+  "Database/specialist-credits.sql",
 ];
 
 // Older databases (and Database/schema.sql) used UNIQUE(email) and a role

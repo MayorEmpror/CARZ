@@ -401,6 +401,17 @@ async function main(): Promise<void> {
     const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 12);
     const userIds = await insertUsers(client, passwordHash);
 
+    // Demo accounts: owner1 is pro (unlimited, short delay); the rest are
+    // free with 3 credits and the long delay.
+    await client.query(
+      `UPDATE public.users
+       SET analysis_plan = CASE WHEN email = 'owner1@demo.example.com' THEN 'pro' ELSE 'free' END,
+           analysis_credits = CASE WHEN email = 'owner1@demo.example.com' THEN 999 ELSE 3 END,
+           analysis_credits_reset_at = NOW() + INTERVAL '24 hours'
+       WHERE email LIKE $1`,
+      [`%@${DEMO_DOMAIN}`],
+    );
+
     const idFor = (email: string): number => {
       const id = userIds.get(email);
       if (id === undefined) throw new Error(`Missing demo user: ${email}`);

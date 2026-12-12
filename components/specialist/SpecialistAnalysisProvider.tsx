@@ -6,74 +6,152 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { generateSpecialistIssues, type SpecialistIssue } from "@/lib/specialist/analysis";
+import { ANALYSIS_DELAY_MS, type AnalysisPlan } from "@/lib/specialist/analysis-plan";
 
-type AnalysisStatus = "pending" | "complete";
+type AnalysisStatus = "idle" | "pending" | "complete" | "locked";
 
 type SpecialistAnalysisContextValue = {
   status: AnalysisStatus;
   issues: SpecialistIssue[];
   progress: number;
+  plan: AnalysisPlan;
+  credits: number | null;
+  resetAt: string | null;
+  message: string;
+  isSignedIn: boolean;
   rerun: () => void;
 };
 
 const SpecialistAnalysisContext = createContext<SpecialistAnalysisContextValue | null>(null);
 
 /**
- * Simulates the specialist inspection for a car.
+ * Runs the specialist inspection and owns the free/pro credit state.
  *
- * The page starts pending and stays pending for a short, per-car delay, then
- * assigns random findings. This keeps the exhibition demo self-contained:
- * no backend job, no API key, and the wireframe updates as soon as the
- * "analysis" finishes.
+ * The client asks the server to reserve a credit before the timer starts, so
+ * the limit cannot be bypassed by re-mounting the panel. Free accounts get
+ * the longer delay; pro accounts are unlimited and faster.
  */
 export function SpecialistAnalysisProvider({
   carId,
-  createdAt,
-  delayMs = 9000,
+  userId,
+  initialPlan,
+  initialCredits,
+  initialResetAt,
   children,
 }: {
   carId: number;
-  createdAt: string | Date;
-  delayMs?: number;
+  userId: number | null;
+  initialPlan: AnalysisPlan;
+  initialCredits: number | null;
+  initialResetAt: string | null;
   children: ReactNode;
 }) {
-  const [status, setStatus] = useState<AnalysisStatus>("pending");
+  const [status, setStatus] = useState<AnalysisStatus>("idle");
   const [issues, setIssues] = useState<SpecialistIssue[]>([]);
   const [progress, setProgress] = useState(0);
-  const [runId, setRunId] = useState(0);
+  const [plan, setPlan] = useState<AnalysisPlan>(initialPlan);
+  const [credits, setCredits] = useState<number | null>(initialCredits);
+  const [resetAt, setResetAt] = useState<string | null>(initialResetAt);
+  const [message, setMessage] = useState("");
+  const [run, setRun] = useState<{ id: number; delayMs: number } | null>(null);
+  const startedRef = useRef(false);
+
+  const start = useCallback(async () => {
+    if (!userId) {
+      setStatus("locked");
+      setPlan("free");
+      setCredits(0);
+      setResetAt(null);
+      setMessage("Sign in to run a specialist analysis.");
+      return;
+    }
+
+    setStatus("pending");
+    setProgress(0);
+    setIssues([]);
+    setMessage("");
+    setRun(null);
+
+    const response = await fetch("/api/specialist/analysis", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ carId }),
+    });
+    const payload = (await response.json().catch(() => null)) as {
+      ok?: boolean;
+      plan?: AnalysisPlan;
+      credits?: number | null;
+      resetAt?: string | null;
+      delayMs?: number;
+      error?: string;
+    } | null;
+
+    if (!response.ok || !payload?.ok) {
+      setStatus("locked");
+      setPlan(payload?.plan ?? initialPlan);
+      setCredits(payload?.credits ?? initialCredits);
+      setResetAt(payload?.resetAt ?? initialResetAt);
+      setMessage(payload?.error ?? "Unable to start the specialist analysis.");
+      return;
+    }
+
+    setPlan(payload.plan ?? initialPlan);
+    setCredits(payload.credits ?? initialCredits);
+    setResetAt(payload.resetAt ?? initialResetAt);
+    setRun({ id: Date.now(), delayMs: payload.delayMs ?? ANALYSIS_DELAY_MS.free });
+  }, [userId, carId, initialPlan, initialCredits, initialResetAt]);
 
   useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    void start();
+  }, [start]);
+
+  useEffect(() => {
+    if (!run) return;
     setStatus("pending");
-    setIssues([]);
     setProgress(0);
 
     const started = performance.now();
     const progressTimer = window.setInterval(() => {
-      const elapsed = performance.now() - started;
-      setProgress(Math.min(99, (elapsed / delayMs) * 100));
+      setProgress(Math.min(99, ((performance.now() - started) / run.delayMs) * 100));
     }, 200);
 
     const completeTimer = window.setTimeout(() => {
       setIssues(generateSpecialistIssues(carId));
       setProgress(100);
       setStatus("complete");
-    }, delayMs);
+    }, run.delayMs);
 
     return () => {
       window.clearInterval(progressTimer);
       window.clearTimeout(completeTimer);
     };
-  }, [carId, createdAt, delayMs, runId]);
+  }, [run, carId]);
 
-  const rerun = useCallback(() => setRunId((value) => value + 1), []);
+  const rerun = useCallback(() => {
+    if (status === "pending") return;
+    void start();
+  }, [status, start]);
 
   const value = useMemo(
-    () => ({ status, issues, progress, rerun }),
-    [status, issues, progress, rerun],
+    () => ({
+      status,
+      issues,
+      progress,
+      plan,
+      credits,
+      resetAt,
+      message,
+      isSignedIn: userId !== null,
+      rerun,
+    }),
+    [status, issues, progress, plan, credits, resetAt, message, userId, rerun],
   );
 
   return (
