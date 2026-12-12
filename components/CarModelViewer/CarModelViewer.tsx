@@ -21,6 +21,9 @@ const TARGET_SIZE = 40;
 const GROUND_EPSILON = TARGET_SIZE * 0.004;
 const CAMERA_DISTANCE = 50;
 
+/** Relative issue-marker size; small enough to stay subordinate to the wireframe. */
+const MARKER_SCALE = 0.65;
+
 // In renderer mode the car is scaled down relative to the viewer's
 // TARGET_SIZE, so it sits comfortably inside frame at the fixed
 // 50-unit camera distance instead of filling/overflowing the shot.
@@ -157,7 +160,7 @@ function IssueMarkers({
       if (!node) return;
       const local = Math.min(1, Math.max(0, (time - index * 0.18) / 0.7));
       const eased = 1 - Math.pow(1 - local, 3);
-      node.scale.setScalar(0.25 + 0.75 * eased);
+      node.scale.setScalar((0.25 + 0.75 * eased) * MARKER_SCALE);
     });
   });
 
