@@ -14,6 +14,7 @@
 // =====================================================================
 
 import { io, Socket } from "socket.io-client";
+import { getSocketUrl } from "./urls";
 
 let socket: Socket | null = null;
 let connecting: Promise<Socket> | null = null;
@@ -36,7 +37,7 @@ export async function connectSocket(): Promise<Socket> {
   connecting = (async () => {
     const token = await fetchSocketToken();
 
-    const s = io(process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:3001", {
+    const s = io(getSocketUrl(), {
       auth: { token },
       reconnection: true,
       reconnectionAttempts: Infinity,

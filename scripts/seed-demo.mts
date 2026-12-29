@@ -260,6 +260,21 @@ async function insertUsers(
   return new Map(result.rows.map((row) => [row.email, row.user_id]));
 }
 
+function seatsFor(bodyType: string): number {
+  // Demo fleet defaults by body type; real cars should carry an explicit
+  // seat count from the listing form.
+  switch (bodyType) {
+    case "Van":
+      return 8;
+    case "Truck":
+      return 3;
+    case "SUV":
+      return 7;
+    default:
+      return 5;
+  }
+}
+
 async function insertCars(
   client: PoolClient,
   ownerIds: number[]
@@ -269,9 +284,9 @@ async function insertCars(
   for (const car of cars) {
     const result = await client.query<{ car_id: number }>(
       `INSERT INTO public.cars
-         (owner_id, make, model, year, body_type, fuel_type, transmission,
+         (owner_id, make, model, year, body_type, fuel_type, transmission, seats,
           price, status, image_url, rating, rating_count)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING car_id`,
       [
         ownerIds[car.owner],
@@ -281,6 +296,7 @@ async function insertCars(
         car.body_type,
         car.fuel_type,
         car.transmission,
+        seatsFor(car.body_type),
         car.price,
         car.status,
         car.image,
@@ -384,6 +400,17 @@ async function main(): Promise<void> {
 
     const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 12);
     const userIds = await insertUsers(client, passwordHash);
+
+    // Demo accounts: owner1 is pro (unlimited, short delay); the rest are
+    // free with 3 credits and the long delay.
+    await client.query(
+      `UPDATE public.users
+       SET analysis_plan = CASE WHEN email = 'owner1@demo.example.com' THEN 'pro' ELSE 'free' END,
+           analysis_credits = CASE WHEN email = 'owner1@demo.example.com' THEN 999 ELSE 3 END,
+           analysis_credits_reset_at = NOW() + INTERVAL '24 hours'
+       WHERE email LIKE $1`,
+      [`%@${DEMO_DOMAIN}`],
+    );
 
     const idFor = (email: string): number => {
       const id = userIds.get(email);

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { SessionUser } from "@/lib/IAM/session";
-import { Crown, MapPin, Building2 } from "lucide-react";
+import { Crown, MapPin, Building2, Navigation } from "lucide-react";
 
 interface Data {
   user: SessionUser;
@@ -33,20 +34,11 @@ export default function TopBar({ user }: Data) {
     async function checkOwnerAccount() {
       try {
         const res = await fetch("/api/isOwner");
-        console.log("[owner-status] status:", res.status);
-
-        if (!res.ok) {
-          const text = await res.text();
-          console.log("[owner-status] error body:", text);
-          return;
-        }
-
+        if (!res.ok) return;
         const data = await res.json();
-        console.log("[owner-status] response body:", data.hasOwnerAccount);
-        console.log("data: a;slkdfja;sdlkas;flk " + data)
         if (!cancelled) setHasOwnerAccount(Boolean(data.hasOwnerAccount));
-      } catch (err) {
-        console.error("[owner-status] fetch threw:", err);
+      } catch {
+        // Non-critical check; leave the switch button hidden on error.
       }
     }
 
@@ -82,14 +74,11 @@ export default function TopBar({ user }: Data) {
       setSwitching(false);
     }
   }
- console.log(hasOwnerAccount)
   return (
     <header className="flex h-14 items-center justify-between border-b border-neutral-800 bg-neutral-950 px-5">
 
       <div className="flex items-center gap-6 text-xs text-neutral-400">
-        <span>
-          {time || "--:--"} <span className="text-neutral-500">(UTC-7)</span>
-        </span>
+        <span>{time || "--:--"}</span>
         <span className="flex items-center gap-1">
           <MapPin className="h-3.5 w-3.5" />
           {user.full_name}
@@ -97,6 +86,13 @@ export default function TopBar({ user }: Data) {
       </div>
 
       <div className="flex items-center gap-3">
+        <Link
+          href="/trips"
+          className="flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-800"
+        >
+          <Navigation className="h-3.5 w-3.5 text-emerald-400" />
+          My Trips
+        </Link>
 
         {hasOwnerAccount && (
           <button

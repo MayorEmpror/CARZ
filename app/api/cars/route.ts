@@ -5,7 +5,9 @@ import { forbidden, unauthorized } from "@/lib/IAM/api";
 
 export async function GET() {
   try {
-    const result = await pool.query("SELECT * FROM cars");
+    const result = await pool.query(
+      "SELECT * FROM cars WHERE status <> 'sold' ORDER BY created_at DESC"
+    );
     return NextResponse.json(result.rows);
   } catch (err) {
     return NextResponse.json(

@@ -5,6 +5,7 @@ import HireDriverPage from "./Components/HireDriverPage";
 import ShowroomShell from "./Components/ShowroomShell";
 import { getCurrentUser } from "@/lib/IAM/session";
 import { requireUser } from "@/lib/IAM/validators";
+import pool from "@/lib/db";
 
 // Must include every tab ShowroomShell renders in its sidebar, or the cast below
 // lies about what can arrive. "hire" was missing here while the sidebar already
@@ -29,9 +30,33 @@ export default async function ShowroomPage({
   // signed-out visitors, and requireUser() redirects rather than returning null,
   // so calling it unconditionally would break the public car listings.
   let hireViewerId: string | null = null;
+  let selectedCar: {
+    car_id: number;
+    make: string;
+    model: string;
+    price: number;
+    image_url: string | null;
+  } | null = null;
   if (activeTab === "hire") {
     const sessionUser = await requireUser();
     hireViewerId = String(sessionUser.user_id);
+
+    const rawCarId = Number(sp.carId);
+    if (Number.isInteger(rawCarId) && rawCarId > 0) {
+      const { rows } = await pool.query(
+        `SELECT car_id, make, model, price, image_url FROM cars WHERE car_id = $1`,
+        [rawCarId]
+      );
+      if (rows[0]) {
+        selectedCar = {
+          car_id: rows[0].car_id,
+          make: rows[0].make,
+          model: rows[0].model,
+          price: Number(rows[0].price),
+          image_url: rows[0].image_url ?? null,
+        };
+      }
+    }
   }
 
   return (
@@ -40,7 +65,7 @@ export default async function ShowroomPage({
           the viewport, whereas Topnav is a plain header above the car list. */}
       {activeTab === "hire" && hireViewerId != null ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <HireDriverPage viewerId={hireViewerId} />
+          <HireDriverPage viewerId={hireViewerId} selectedCar={selectedCar} />
         </div>
       ) : (
         <>

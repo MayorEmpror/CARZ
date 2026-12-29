@@ -1,16 +1,11 @@
 import { carDetails } from "@/lib/api/car";
 import CarHeader from "../CarHeader"
 import CostEstimator from "./CostEstimator";
-
-const specialists = [
-  { name: "James Carter", role: "Engine Specialist", rating: 4.9, rate: "$85/hr" },
-  { name: "Aisha Patel", role: "Bodywork & Paint", rating: 4.7, rate: "$70/hr" },
-  { name: "Marco Rossi", role: "Electrical Systems", rating: 4.8, rate: "$90/hr" },
-  { name: "Sofia Nguyen", role: "Transmission", rating: 4.6, rate: "$80/hr" },
-  { name: "Daniel Osei", role: "Suspension & Handling", rating: 4.8, rate: "$75/hr" },
-  { name: "Liam O'Connor", role: "Diagnostics", rating: 4.9, rate: "$65/hr" },
-  { name: "Priya Sharma", role: "Detailing", rating: 4.5, rate: "$55/hr" },
-];
+import { SpecialistAnalysisProvider } from "@/components/specialist/SpecialistAnalysisProvider";
+import SpecialistAnalysisPanel from "@/components/specialist/SpecialistAnalysisPanel";
+import { getCurrentUser } from "@/lib/IAM/session";
+import { getAnalysisQuota } from "@/lib/specialist/credits";
+import { SPECIALISTS } from "@/lib/specialist/roster";
 
 export default async function CarDetails({
   params,
@@ -39,16 +34,33 @@ export default async function CarDetails({
     torque,
     fuel_efficiency,
     model_path,
+    created_at,
   } = carperf;
 
-  return (
-    <div className="min-h-screen bg-[#0B0B10] text-white flex">
-      <div className="flex-1">
-        <CarHeader model_path={model_path} id={id} mode="wireframe" />
-      </div>
+  const carId = Number(id);
+  const user = await getCurrentUser();
+  const quota = user
+    ? await getAnalysisQuota(user.user_id)
+    : { plan: "free" as const, credits: 0, resetAt: null };
 
-      <aside className="w-80 shrink-0 border-l border-white/10 p-4 space-y-6 bg-white/5 backdrop-blur-md overflow-y-auto">
-        <CostEstimator
+  return (
+    <SpecialistAnalysisProvider
+      carId={carId}
+      userId={user?.user_id ?? null}
+      userName={user?.full_name ?? null}
+      initialPlan={quota.plan}
+      initialCredits={quota.credits}
+      initialResetAt={quota.resetAt}
+    >
+      <div className="min-h-screen bg-[#0B0B10] text-white flex">
+        <div className="flex-1">
+          <CarHeader model_path={model_path} id={id} mode="wireframe" />
+        </div>
+
+        <aside className="w-80 shrink-0 border-l border-white/10 p-4 space-y-6 bg-white/5 backdrop-blur-md overflow-y-auto">
+          <SpecialistAnalysisPanel createdAt={created_at} />
+
+          <CostEstimator
           car={{
             make,
             model,
@@ -68,7 +80,7 @@ export default async function CarDetails({
             Specialists
           </h3>
           <div className="space-y-3">
-            {specialists.map((s) => (
+            {SPECIALISTS.map((s) => (
               <div
                 key={s.name}
                 className="p-3 rounded-xl bg-white/5 border border-white/10"
@@ -84,6 +96,7 @@ export default async function CarDetails({
           </div>
         </div>
       </aside>
-    </div>
+      </div>
+    </SpecialistAnalysisProvider>
   );
 }

@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const result = await pool.query(
-      "SELECT * FROM cars WHERE owner_id = $1",
+      "SELECT * FROM cars WHERE owner_id = $1 AND status <> 'sold' ORDER BY created_at DESC",
       [Number(owner_id)]
     );
 

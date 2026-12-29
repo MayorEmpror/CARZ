@@ -385,7 +385,7 @@ export function SearchBar({ map, onSelect, placeholder = 'Search for a location'
             boxShadow: '0 8px 20px rgba(0,0,0,0.4)',
             maxHeight: 260,
             overflowY: 'auto',
-            zIndex: 50,
+            zIndex: 2000,
           }}
         >
           {loading && (

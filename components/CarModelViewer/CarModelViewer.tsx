@@ -6,32 +6,46 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import {
   OrbitControls,
   Environment,
+  Lightformer,
   Stage,
   useGLTF,
   MeshReflectorMaterial,
   Effects,
+  Billboard,
 } from "@react-three/drei";
-import { EffectComposer, SSAO } from "@react-three/postprocessing";
+import {
+  Bloom,
+  BrightnessContrast,
+  DepthOfField,
+  EffectComposer,
+  N8AO,
+  ToneMapping,
+} from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import { useCarVisualizer } from "@/app/showroom/[id]/CarContext";
 import { usePathname } from "next/navigation";
+import type { IssueSeverity, SpecialistIssue } from "@/lib/specialist/analysis";
 
 const TARGET_SIZE = 40;
 const GROUND_EPSILON = TARGET_SIZE * 0.004;
 const CAMERA_DISTANCE = 50;
 
+/** Relative issue-marker size; small enough to stay subordinate to the wireframe. */
+const MARKER_SCALE = 0.65;
+
 // In renderer mode the car is scaled down relative to the viewer's
 // TARGET_SIZE, so it sits comfortably inside frame at the fixed
 // 50-unit camera distance instead of filling/overflowing the shot.
-const RENDERER_SCALE_FACTOR = 0.6;
+const RENDERER_SCALE_FACTOR = 0.72;
 
 type Angle = "front" | "rear" | "left" | "right" | "three-quarter";
 
 const ANGLE_DIRECTIONS: Record<Angle, [number, number, number]> = {
-  front: [0, 1.2, 6],
-  rear: [0, 1.2, -6],
-  left: [-6, 1.2, 0],
-  right: [6, 1.2, 0],
-  "three-quarter": [4, 1.5, 5], // same as the default viewer camera position
+  front: [0, 1.05, 6],
+  rear: [0, 1.05, -6],
+  left: [-6, 1.05, 0],
+  right: [6, 1.05, 0],
+  "three-quarter": [4.5, 1.15, 5.2], // lower hero 3/4 automotive angle
 };
 
 function getCameraPosition(angle: Angle): [number, number, number] {
@@ -47,16 +61,25 @@ interface CarModelViewerProps {
   mode?: "viewer" | "renderer";
   angle?: Angle;
   onReady?: () => void;
+  issues?: SpecialistIssue[];
+  /** Enable studio post-processing (N8AO ambient occlusion + depth of field + ACES tone mapping). */
+  postProcessing?: boolean;
+  /** Toggle ambient occlusion when postProcessing is enabled (default true). */
+  ao?: boolean;
+  /** Toggle depth of field when postProcessing is enabled (default true). */
+  dof?: boolean;
 }
 
 function CarModel({
   url,
   targetSize,
   onGroundLevel,
+  issues,
 }: {
   url?: string;
   targetSize: number;
   onGroundLevel: (y: number) => void;
+  issues: SpecialistIssue[];
 }) {
   const { scene } = useGLTF(url ?? "");
   const visualState = useCarVisualizer()
@@ -98,8 +121,97 @@ function CarModel({
     onGroundLevel(worldBox.min.y);
   }, [normalized, onGroundLevel]);
 
+  const bounds = useMemo(
+    () => (normalized ? new THREE.Box3().setFromObject(normalized) : null),
+    [normalized],
+  );
   if (!normalized) return null;
-  return <primitive object={normalized} />;
+  return (
+    <>
+      <primitive object={normalized} />
+      {issues.length > 0 && bounds && <IssueMarkers issues={issues} bounds={bounds} />}
+    </>
+  );
+}
+
+const SEVERITY_COLORS: Record<IssueSeverity, string> = {
+  minor: "#facc15",
+  moderate: "#fb923c",
+  severe: "#ef4444",
+};
+
+/**
+ * Marks found issues on the normalized car: a point and ring per issue,
+ * with a line to a shared centre so the marks read as one inspection
+ * rather than loose dots. Points scale in with a stagger; the lines are
+ * drawn from the start.
+ */
+function IssueMarkers({
+  issues,
+  bounds,
+}: {
+  issues: SpecialistIssue[];
+  bounds: THREE.Box3;
+}) {
+  const points = useMemo(
+    () =>
+      issues.map(
+        (issue) =>
+          new THREE.Vector3(
+            THREE.MathUtils.lerp(bounds.min.x, bounds.max.x, issue.position[0]),
+            THREE.MathUtils.lerp(bounds.min.y, bounds.max.y, issue.position[1]),
+            THREE.MathUtils.lerp(bounds.min.z, bounds.max.z, issue.position[2]),
+          ),
+      ),
+    [issues, bounds],
+  );
+
+  const nodes = useRef<Array<THREE.Group | null>>([]);
+
+  useFrame((state) => {
+    const time = state.clock.elapsedTime;
+    points.forEach((_, index) => {
+      const node = nodes.current[index];
+      if (!node) return;
+      const local = Math.min(1, Math.max(0, (time - index * 0.18) / 0.7));
+      const eased = 1 - Math.pow(1 - local, 3);
+      node.scale.setScalar((0.25 + 0.75 * eased) * MARKER_SCALE);
+    });
+  });
+
+  return (
+    <group raycast={() => null} renderOrder={10}>
+      {points.map((point, index) => {
+        const issue = issues[index];
+        return (
+          <Billboard key={issue.id} position={point}>
+            <group
+              ref={(node) => {
+                nodes.current[index] = node;
+              }}
+            >
+              <mesh renderOrder={10}>
+                <sphereGeometry args={[1.1, 16, 16]} />
+                <meshBasicMaterial
+                  color={SEVERITY_COLORS[issue.severity]}
+                  depthTest={false}
+                  depthWrite={false}
+                />
+              </mesh>
+              <mesh renderOrder={10}>
+                <torusGeometry args={[2.1, 0.12, 8, 32]} />
+                <meshBasicMaterial
+                  color={SEVERITY_COLORS[issue.severity]}
+                  depthTest={false}
+                  depthWrite={false}
+                />
+              </mesh>
+            </group>
+          </Billboard>
+        );
+      })}
+    </group>
+  );
 }
 
 function easeInOutCubic(x: number): number {
@@ -125,22 +237,22 @@ function Loader() {
 
 const FOG_COLOR = "#0a0a0a";
 
-function ReflectiveGround({ y }: { y: number }) {
+function ReflectiveGround({ y, highQuality = false }: { y: number; highQuality?: boolean }) {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, y, 0]} receiveShadow>
       <planeGeometry args={[100, 100]} />
       <MeshReflectorMaterial
-        blur={[400, 100]}
-        resolution={1024}
-        mixBlur={1}
-        mixStrength={40}
-        roughness={1}
+        blur={highQuality ? [300, 80] : [400, 100]}
+        resolution={highQuality ? 2048 : 1024}
+        mixBlur={highQuality ? 0.85 : 1}
+        mixStrength={highQuality ? 55 : 40}
+        roughness={highQuality ? 0.85 : 1}
         depthScale={1.2}
         minDepthThreshold={0.4}
         maxDepthThreshold={1.4}
         color="#0a0a0a"
-        metalness={0.6}
-        mirror={0.5}
+        metalness={highQuality ? 0.75 : 0.6}
+        mirror={highQuality ? 0.65 : 0.5}
       />
     </mesh>
   );
@@ -175,12 +287,149 @@ function SceneLighting() {
   );
 }
 
+function StudioLighting() {
+  return (
+    <>
+      <ambientLight intensity={0.45} />
+      {/* Warm key light */}
+      <directionalLight
+        position={[18, 22, 16]}
+        intensity={2.4}
+        color="#fff6ea"
+        castShadow
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-far={80}
+        shadow-camera-left={-25}
+        shadow-camera-right={25}
+        shadow-camera-top={25}
+        shadow-camera-bottom={-25}
+      />
+      {/* Cool rim light to separate dark wings/roofline from backdrop */}
+      <directionalLight
+        position={[-20, 14, -18]}
+        intensity={1.6}
+        color="#bcd7ff"
+      />
+      {/* Subtle low fill to bring out wheels and lower aero */}
+      <spotLight
+        position={[0, 6, 26]}
+        angle={0.7}
+        penumbra={0.9}
+        intensity={1.2}
+        color="#ffffff"
+      />
+      <hemisphereLight args={["#dfe8ff", "#1a1c22", 0.7]} />
+    </>
+  );
+}
+
+function StudioEnvironment() {
+  return (
+    <Environment resolution={512} frames={1} environmentIntensity={1.15}>
+      {/* Overhead automotive softbox strip */}
+      <Lightformer
+        form="rect"
+        intensity={4.5}
+        color="#ffffff"
+        position={[0, 14, 0]}
+        rotation={[Math.PI / 2, 0, 0]}
+        scale={[26, 5, 1]}
+      />
+      {/* Secondary parallel overhead strip for curved roof/hood highlights */}
+      <Lightformer
+        form="rect"
+        intensity={2.6}
+        color="#e6f0ff"
+        position={[0, 12, 8]}
+        rotation={[Math.PI / 2.2, 0, 0]}
+        scale={[20, 2.5, 1]}
+      />
+      {/* Warm side kicker */}
+      <Lightformer
+        form="rect"
+        intensity={2.2}
+        color="#ffe8c8"
+        position={[14, 4, 4]}
+        rotation={[0, -Math.PI / 2, 0]}
+        scale={[16, 4, 1]}
+      />
+      {/* Cool opposite kicker */}
+      <Lightformer
+        form="rect"
+        intensity={2.0}
+        color="#b8d4ff"
+        position={[-14, 5, -2]}
+        rotation={[0, Math.PI / 2, 0]}
+        scale={[16, 4, 1]}
+      />
+      {/* Back rim panel so dark spoilers/mirrors stay crisp */}
+      <Lightformer
+        form="ring"
+        intensity={1.8}
+        color="#ffffff"
+        position={[0, 6, -16]}
+        scale={14}
+      />
+    </Environment>
+  );
+}
+
+function StudioBackdrop() {
+  return (
+    <mesh position={[0, 8, -32]}>
+      <planeGeometry args={[180, 90]} />
+      <meshBasicMaterial color="#181c24" fog={false} />
+    </mesh>
+  );
+}
+
+function StudioPostProcessing({ ao, dof }: { ao: boolean; dof: boolean }) {
+  // Camera sits at CAMERA_DISTANCE (50) looking at the origin (car center).
+  // Keep focus tightly centered on the car while gently softening foreground/background.
+  return (
+    <EffectComposer multisampling={4}>
+      {ao ? (
+        <N8AO
+          aoRadius={2.4}
+          intensity={2.0}
+          distanceFalloff={0.8}
+          quality="high"
+        />
+      ) : (
+        <></>
+      )}
+      {dof ? (
+        <DepthOfField
+          target={[0, 3, 0]}
+          focalLength={0.03}
+          bokehScale={1.5}
+          height={720}
+        />
+      ) : (
+        <></>
+      )}
+      <Bloom
+        mipmapBlur
+        luminanceThreshold={1.08}
+        intensity={0.22}
+      />
+      <BrightnessContrast brightness={0.03} contrast={0.09} />
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+    </EffectComposer>
+  );
+}
+
 export default function CarModelViewer({
   modelUrl = " ",
   ReflectorOn = true,
   mode = "viewer",
   angle = "three-quarter",
   onReady,
+  issues,
+  postProcessing = false,
+  ao = true,
+  dof = true,
 }: CarModelViewerProps) {
   const [groundY, setGroundY] = useState(-GROUND_EPSILON);
   const [modelLoaded, setModelLoaded] = useState(false);
@@ -215,25 +464,31 @@ export default function CarModelViewer({
       <Canvas
         id="car-canvas"
         shadows
-        camera={{ position: getCameraPosition(angle), fov: 40 }}
+        camera={{ position: getCameraPosition(angle), fov: mode === "renderer" ? 36 : 40 }}
         dpr={[1, 2]}
-        gl={{ preserveDrawingBuffer: true }}
+        gl={{
+          preserveDrawingBuffer: true,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: mode === "renderer" ? 1.18 : 1.0,
+        }}
         style={{ width: "100%", height: "100%", display: "block" }}
       >
-        <fog attach="fog" args={[FOG_COLOR, 30, 90]} />
+        <color attach="background" args={[mode === "renderer" && postProcessing ? "#141820" : FOG_COLOR]} />
+        <fog attach="fog" args={[mode === "renderer" && postProcessing ? "#141820" : FOG_COLOR, 38, 110]} />
 
-        <SceneLighting />
+        {mode === "renderer" && postProcessing ? <StudioLighting /> : <SceneLighting />}
 
         <Suspense fallback={<Loader />}>
           <Stage
-            environment="city"
-            intensity={0.5}
+            environment={mode === "renderer" && postProcessing ? undefined : "city"}
+            intensity={mode === "renderer" && postProcessing ? 0.2 : 0.5}
             shadows={false}
             adjustCamera={false}
           >
             <CarModel
               url={modelUrl}
               targetSize={targetSize}
+              issues={issues ?? []}
               onGroundLevel={(y) => {
                 setGroundY(y - GROUND_EPSILON);
                 setModelLoaded(true);
@@ -241,9 +496,18 @@ export default function CarModelViewer({
             />
           </Stage>
 
-        { ReflectorOn ? <ReflectiveGround y={groundY} />:<></> }
-          <Environment preset="city" />
+          {mode === "renderer" && postProcessing && <StudioBackdrop />}
+          {ReflectorOn ? <ReflectiveGround y={groundY} highQuality={mode === "renderer" && postProcessing} /> : <></>}
+          {mode === "renderer" && postProcessing ? (
+            <StudioEnvironment />
+          ) : (
+            <Environment preset="city" />
+          )}
         </Suspense>
+
+        {postProcessing && (ao || dof) && (
+          <StudioPostProcessing ao={ao} dof={dof} />
+        )}
 
         {mode === "viewer" && (
           <OrbitControls
