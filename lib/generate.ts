@@ -2,8 +2,9 @@
 import puppeteer from "puppeteer";
 import pool from "@/lib/db";
 import { uploadImageToCloudinary } from "@/lib/cloudinary";
+import { getAppUrl } from "@/lib/urls";
 
-const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
+const APP_URL = getAppUrl();
 const WIDTH = 1200;
 const HEIGHT = 900;
 

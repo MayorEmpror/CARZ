@@ -27,14 +27,18 @@ interface AuthedSocketData {
   user: AuthedUser;
 }
 
-const allowedOrigins = (
-  process.env.CORS_ORIGINS ||
-  process.env.NEXT_PUBLIC_APP_URL ||
-  "http://localhost:3000"
-)
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
+const codespaceOrigin =
+  process.env.CODESPACE_NAME && process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN
+    ? `https://${process.env.CODESPACE_NAME}-${process.env.PORT || 3000}.${process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}`
+    : null;
+
+const allowedOrigins = [
+  ...(process.env.CORS_ORIGINS || process.env.NEXT_PUBLIC_APP_URL || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean),
+  ...(codespaceOrigin ? [codespaceOrigin] : []),
+];
 
 const io = new Server<
   DefaultEventsMap,
@@ -44,8 +48,15 @@ const io = new Server<
 >(httpServer, {
   cors: {
     origin: (origin, callback) => {
-      // Allow native mobile clients (no Origin header) and configured origins.
-      if (!origin || allowedOrigins.includes("*") || allowedOrigins.includes(origin)) {
+      // Allow native mobile clients (no Origin header), Codespaces preview origins,
+      // and explicitly configured origins.
+      if (
+        !origin ||
+        allowedOrigins.includes("*") ||
+        allowedOrigins.includes(origin) ||
+        origin.endsWith(".app.github.dev") ||
+        origin.endsWith(".githubpreview.dev")
+      ) {
         callback(null, true);
         return;
       }

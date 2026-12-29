@@ -12,6 +12,7 @@ import { z } from "zod";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import { executeSearchCars } from "@/lib/chat/search-cars";
 import { getPageContext } from "@/lib/chat/page-context";
+import { getAppUrl } from "@/lib/urls";
 import { searchCarsParams } from "@/lib/chat/types";
 import type { JSONSchema7, ToolSet } from "ai";
 
@@ -94,7 +95,7 @@ async function makeResult(
     stopWhen: ({ steps }) => steps.length >= 5,
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     headers: {
-      "HTTP-Referer": process.env.APP_URL ?? "http://localhost:3000",
+      "HTTP-Referer": getAppUrl(),
       "X-Title": "AutoLink",
     },
   });
