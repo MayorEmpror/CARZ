@@ -9,10 +9,13 @@ export type CarFilters = {
     search: string;
   };
   
+export const MIN_PRICE = 0;
+export const MAX_PRICE = 3_500_000;
+
   export const DEFAULT_FILTERS: CarFilters = {
     rentalType: "Any",
     availableOnly: false,
-    priceRange: [0, 9800000000.5],
+    priceRange: [MIN_PRICE, MAX_PRICE],
     bodyTypes: [],
     fuelTypes: [],
     transmission: "Any",

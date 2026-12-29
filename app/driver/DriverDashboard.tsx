@@ -665,16 +665,26 @@ function DecisionPanel({
       {message && <p className="mb-2.5 text-[12.5px] text-[#34D399]">{message}</p>}
 
       {order.status === 'assigned' ? (
-        <p className="text-[13px] leading-relaxed text-[#A3A3A3]">
-          {isAssignedToViewer ? (
-            <>
-              This order has been assigned to you. Check the pickup address and
-              head out at {formatDateTime(order.depart_at)}.
-            </>
-          ) : (
-            <>Another driver was assigned to this order. Your offer was closed.</>
+        <div className="space-y-3">
+          <p className="text-[13px] leading-relaxed text-[#A3A3A3]">
+            {isAssignedToViewer ? (
+              <>
+                This order has been assigned to you. Check the pickup address and
+                head out at {formatDateTime(order.depart_at)}.
+              </>
+            ) : (
+              <>Another driver was assigned to this order. Your offer was closed.</>
+            )}
+          </p>
+          {isAssignedToViewer && (
+            <a
+              href={`/trips/${order.order_id}`}
+              className="inline-flex items-center justify-center rounded-xl bg-[#34D399] px-4 py-2 text-[12.5px] font-medium text-black transition-colors hover:bg-[#34D399]/90"
+            >
+              Open live trip / Start driving
+            </a>
           )}
-        </p>
+        </div>
       ) : order.status === 'cancelled' ? (
         <p className="text-[13px] text-[#6B6B6B]">
           The customer cancelled this request.

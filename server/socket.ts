@@ -1,9 +1,10 @@
- import dotenv from "dotenv";
+import dotenv from "dotenv";
 dotenv.config({ path: ".env.local" });
 
 import { createServer } from "http";
 import { Server, DefaultEventsMap } from "socket.io";
 import { Pool } from "pg";
+import { computeEta } from "../lib/hire/tracking";
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -26,6 +27,15 @@ interface AuthedSocketData {
   user: AuthedUser;
 }
 
+const allowedOrigins = (
+  process.env.CORS_ORIGINS ||
+  process.env.NEXT_PUBLIC_APP_URL ||
+  "http://localhost:3000"
+)
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 const io = new Server<
   DefaultEventsMap,
   DefaultEventsMap,
@@ -33,7 +43,14 @@ const io = new Server<
   AuthedSocketData
 >(httpServer, {
   cors: {
-    origin: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+    origin: (origin, callback) => {
+      // Allow native mobile clients (no Origin header) and configured origins.
+      if (!origin || allowedOrigins.includes("*") || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
     credentials: true,
   },
 });
@@ -108,10 +125,32 @@ async function userBelongsToConversation(userId: number, conversationId: number)
 }
 
 // ---------------------------------------------------------------------
-// Presence tracking (in-memory — fine for a single server instance;
-// move to Redis if you ever run more than one socket server process).
+// Presence tracking & trip-tracking throttles (in-memory — fine for a
+// single server instance; move to Redis if running multiple instances).
 // ---------------------------------------------------------------------
 const onlineUsers = new Map<number, Set<string>>();
+const tripLastBroadcastMs = new Map<number, number>();
+const tripLastPersistMs = new Map<number, number>();
+
+interface TripAccessRow {
+  order_id: number;
+  customer_id: number;
+  assigned_driver_id: number | null;
+  dropoff_latitude: string;
+  dropoff_longitude: string;
+  status: string;
+}
+
+async function getTripAccess(orderId: number): Promise<TripAccessRow | null> {
+  if (!Number.isInteger(orderId) || orderId <= 0) return null;
+  const result = await pool.query<TripAccessRow>(
+    `SELECT order_id, customer_id, assigned_driver_id, dropoff_latitude, dropoff_longitude, status
+     FROM hire_orders
+     WHERE order_id = $1`,
+    [orderId]
+  );
+  return result.rows[0] ?? null;
+}
 
 function markOnline(userId: number, socketId: string) {
   if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
@@ -206,6 +245,125 @@ io.on("connection", (socket) => {
     });
   });
 
+  // --- live trip tracking ----------------------------------------
+  socket.on("trip:join", async (rawOrderId: number) => {
+    const orderId = Number(rawOrderId);
+    const trip = await getTripAccess(orderId);
+    if (!trip) {
+      socket.emit("trip:error", { message: "Trip not found." });
+      return;
+    }
+
+    const isCustomer = Number(trip.customer_id) === Number(user.user_id);
+    const isDriver =
+      trip.assigned_driver_id != null &&
+      Number(trip.assigned_driver_id) === Number(user.user_id);
+
+    if (!isCustomer && !isDriver) {
+      socket.emit("trip:error", { message: "You are not authorized to view this trip." });
+      return;
+    }
+
+    socket.join(`trip:${orderId}`);
+    socket.emit("trip:joined", { orderId, role: isDriver ? "driver" : "customer" });
+  });
+
+  socket.on("trip:leave", (rawOrderId: number) => {
+    const orderId = Number(rawOrderId);
+    if (Number.isInteger(orderId) && orderId > 0) {
+      socket.leave(`trip:${orderId}`);
+    }
+  });
+
+  socket.on(
+    "trip:location",
+    async (payload: {
+      orderId: number;
+      lat: number;
+      lng: number;
+      speed?: number | null;
+      heading?: number | null;
+    }) => {
+      try {
+        const orderId = Number(payload.orderId);
+        const lat = Number(payload.lat);
+        const lng = Number(payload.lng);
+        const speed =
+          payload.speed != null && Number.isFinite(Number(payload.speed))
+            ? Number(payload.speed)
+            : null;
+        const heading =
+          payload.heading != null && Number.isFinite(Number(payload.heading))
+            ? Number(payload.heading)
+            : null;
+
+        if (!Number.isInteger(orderId) || orderId <= 0) return;
+        if (!Number.isFinite(lat) || lat < -90 || lat > 90) return;
+        if (!Number.isFinite(lng) || lng < -180 || lng > 180) return;
+
+        // Throttle broadcasts to at most 1 update/sec per order.
+        const now = Date.now();
+        const lastBroadcast = tripLastBroadcastMs.get(orderId) ?? 0;
+        if (now - lastBroadcast < 950) return;
+
+        const trip = await getTripAccess(orderId);
+        if (!trip) {
+          socket.emit("trip:error", { message: "Trip not found." });
+          return;
+        }
+
+        if (
+          trip.assigned_driver_id == null ||
+          Number(trip.assigned_driver_id) !== Number(user.user_id)
+        ) {
+          socket.emit("trip:error", { message: "Only the assigned driver can publish location updates." });
+          return;
+        }
+
+        tripLastBroadcastMs.set(orderId, now);
+
+        const destination = {
+          lat: Number(trip.dropoff_latitude),
+          lng: Number(trip.dropoff_longitude),
+        };
+        const { remainingKm, etaMin } = computeEta({ lat, lng }, destination);
+        const recordedAt = new Date(now).toISOString();
+
+        // Persist to Postgres at most once every 5 seconds per order.
+        const lastPersist = tripLastPersistMs.get(orderId) ?? 0;
+        if (now - lastPersist >= 5000) {
+          tripLastPersistMs.set(orderId, now);
+          await pool.query(
+            `INSERT INTO trip_locations (order_id, driver_id, lat, lng, speed, heading, recorded_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [orderId, user.user_id, lat, lng, speed, heading, recordedAt]
+          );
+          await pool.query(
+            `UPDATE hire_orders
+             SET last_lat = $2, last_lng = $3, last_seen_at = $4
+             WHERE order_id = $1`,
+            [orderId, lat, lng, recordedAt]
+          );
+        }
+
+        io.to(`trip:${orderId}`).emit("trip:location", {
+          orderId,
+          driverId: user.user_id,
+          lat,
+          lng,
+          speed,
+          heading,
+          recordedAt,
+          remainingKm,
+          etaMin,
+        });
+      } catch (err) {
+        console.error("[trip:location]", err);
+        socket.emit("trip:error", { message: "Failed to publish location update." });
+      }
+    }
+  );
+
   // --- disconnect --------------------------------------------------
   socket.on("disconnect", () => {
     markOffline(user.user_id, socket.id);
@@ -217,6 +375,7 @@ io.on("connection", (socket) => {
 });
 
 const PORT = process.env.SOCKET_PORT ? Number(process.env.SOCKET_PORT) : 3001;
-httpServer.listen(PORT, () => {
-  console.log(`Socket server running on :${PORT}`);
+const HOST = process.env.SOCKET_HOST || "0.0.0.0";
+httpServer.listen(PORT, HOST, () => {
+  console.log(`Socket server running on ${HOST}:${PORT}`);
 });

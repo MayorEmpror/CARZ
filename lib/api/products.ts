@@ -14,6 +14,8 @@ export async function getFilteredCars(filters: CarFilters) {
   if (filters.availableOnly) {
     conditions.push(`status = $${i++}`);
     values.push("available");
+  } else {
+    conditions.push(`status <> 'sold'`);
   }
 
   if (filters.priceRange) {

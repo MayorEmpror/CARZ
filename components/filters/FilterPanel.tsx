@@ -5,6 +5,7 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import PriceRangeSlider from "@/components/PriceRangeSlider";
 import { filtersToSearchParams, searchParamsToFilters } from "./carFilters";
 import { CarFilters } from "@/lib/types";
+import { MAX_PRICE, MIN_PRICE } from "./carFilterTypes";
 import {
   CheckboxRow,
   CollapsibleSection,
@@ -35,7 +36,7 @@ const FUEL_TYPES = [
 export const DEFAULT_FILTERS: CarFilters = {
   rentalType: "Any",
   availableOnly: false,
-  priceRange: [0, 9800000000.5],
+  priceRange: [MIN_PRICE, MAX_PRICE],
   bodyTypes: [],
   fuelTypes: [],
   transmission: "Any",
@@ -129,12 +130,12 @@ export default function FilterPanel() {
 
       <div className="border-b border-neutral-800 py-3">
         <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
-          Price range / hour
+          Price range
         </div>
         <PriceRangeSlider
           value={filters.priceRange}
-          min={0}
-          max={9800000000.5}
+          min={MIN_PRICE}
+          max={MAX_PRICE}
           onChange={(range) => update({ priceRange: range })}
         />
       </div>

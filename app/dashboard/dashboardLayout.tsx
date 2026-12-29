@@ -45,7 +45,7 @@ export default function DashboardLayout ({
     carswithperf: CarDetails[];
 
 }) {
-  const [activeTab, setActiveTab] = useState<Tab>("profile");
+  const [activeTab, setActiveTab] = useState<Tab>("cars");
   const router = useRouter()
   async function handleLogout ()  {
     const response = await fetch(
@@ -66,10 +66,10 @@ export default function DashboardLayout ({
     return 
   };
   const navItems: NavItem<Tab>[] = [
+    { tab: "profile", label: "Profile", icon: UserIcon },
     { tab: "cars", label: "Cars", icon: CarIcon },
     { tab: "customers", label: "Customers", icon: Users },
     { tab: "sales", label: "Sales", icon: UserCog },
-    { tab: "profile", label: "Profile", icon: PlusCircle },
     { tab: "payments", label: "Payments", icon: ClipboardPen },
     { tab: "addcar", label: "Catalog", icon: PlusCircle },
     { tab : "manage_cars", label : "Analytics", icon: Wrench},
@@ -88,7 +88,7 @@ export default function DashboardLayout ({
           navItems={navItems}
           brandName={user.full_name}
           brandSubtitle="Fleet Manager"
-          user={{ name: "Admin User", email: "admin@fleet.com" }}
+          user={{ name: user.full_name, email: user.email }}
           onSettingsClick={() => router.push("/settings")}
           onLogoutClick={handleLogout}
         />
@@ -101,7 +101,15 @@ export default function DashboardLayout ({
           )}
           {activeTab === "sales" && <SalesTab sales={sales} />}
           {activeTab === "payments" && <PaymentsTab cars={initialCars} />}
-          {activeTab === "profile" && <Profile user={user} />}
+          {activeTab === "profile" && (
+            <Profile
+              user={user}
+              cars={initialCars}
+              sales={sales}
+              payments={payments}
+              customers={customers}
+            />
+          )}
           {activeTab === "addcar" &&  <AddCar user_id = {user.user_id}/>}
           {activeTab === "manage_cars" &&  <ManageCars user_id = {user.user_id} carswithperf={carswithperf}/>}
         </div>

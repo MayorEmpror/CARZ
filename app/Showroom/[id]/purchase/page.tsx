@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { carDetails } from "@/lib/api/car";
 import BackButton from "./Back";
 
@@ -130,14 +131,20 @@ export default async function Purchase({
             </div>
 
             <button className="cursor-pointer w-full mt-6 py-3 rounded-full bg-white text-neutral-900 text-sm font-medium hover:bg-neutral-200 transition-colors">
-              Proceed towards Payment
+              Reserve with €500 Refundable Deposit
             </button>
-            <button className="cursor-pointer w-full mt-2 py-3 rounded-full bg-white/6 text-neutral-300 text-sm font-medium hover:bg-white-200/10 border-white/10 transition-colors">
-              Notify Owner
-            </button>
-            <button className="cursor-pointer w-full mt-2 py-3 rounded-full bg-white/5 border border-white/10 text-sm text-neutral-300 hover:bg-white/10 transition-colors">
-              Reserve with $500 Deposit
-            </button>
+            <Link
+              href={`/showroom/${id}/specialist`}
+              className="block w-full mt-2 py-3 rounded-full bg-amber-500/15 border border-amber-500/30 text-center text-amber-200 text-sm font-medium hover:bg-amber-500/25 transition-colors"
+            >
+              Book Specialist Inspection
+            </Link>
+            <Link
+              href={`/showroom/${id}`}
+              className="block w-full mt-2 py-3 rounded-full bg-white/5 border border-white/10 text-center text-sm text-neutral-300 hover:bg-white/10 transition-colors"
+            >
+              Inspect in 3D Showroom
+            </Link>
           </div>
 
           <div className="p-6 rounded-2xl bg-white/5 border border-white/10">

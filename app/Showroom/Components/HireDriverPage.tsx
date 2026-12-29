@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import type { Map as LeafletMap } from 'leaflet';
 import type { RouteInfo, SearchPoint } from '../[id]/services/Maps';
@@ -59,7 +60,21 @@ const MapSearchBar = dynamic(
   { ssr: false }
 ) as SearchBarComponent;
 
-export default function HireDriverPage({ viewerId }: { viewerId: string }) {
+export interface SelectedHireCar {
+  car_id: number;
+  make: string;
+  model: string;
+  price: number;
+  image_url: string | null;
+}
+
+export default function HireDriverPage({
+  viewerId,
+  selectedCar,
+}: {
+  viewerId: string;
+  selectedCar?: SelectedHireCar | null;
+}) {
   const [map, setMap] = useState<LeafletMap | null>(null);
   const [fromPoint, setFromPoint] = useState<SearchPoint | null>(null);
   const [toPoint, setToPoint] = useState<SearchPoint | null>(null);
@@ -130,6 +145,34 @@ const clearDropoff = useCallback(() => {
           pickers fly it to each new point. */}
       <aside className="flex w-full shrink-0 flex-col border-t border-white/10 bg-[#0D0D0D] lg:w-[440px] lg:border-l lg:border-t-0">
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+          {selectedCar && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+              <div className="flex min-w-0 items-center gap-3">
+                {selectedCar.image_url && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={selectedCar.image_url}
+                    alt={`${selectedCar.make} ${selectedCar.model}`}
+                    className="h-11 w-16 shrink-0 rounded-lg object-cover"
+                  />
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-white">
+                    {selectedCar.make} {selectedCar.model}
+                  </p>
+                  <p className="text-xs text-neutral-400">
+                    {Math.round(selectedCar.price / 1000)} €/day
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/showroom"
+                className="shrink-0 rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-neutral-300 hover:bg-white/10"
+              >
+                Change
+              </Link>
+            </div>
+          )}
           <HirePanel
             viewerId={viewerId}
             fromPoint={fromPoint}

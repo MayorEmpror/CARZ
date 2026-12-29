@@ -76,7 +76,7 @@ export function CarCard({
             <div className="flex items-end justify-between gap-3">
               <div className="leading-tight">
                 <p className="text-white text-2xl font-bold">
-                  {Math.round(Number(car.price) / 100000)}.0
+                  {Math.round(Number(car.price) / 1000)}
                   <span className="text-neutral-300 text-base font-normal">
                     {" "}
                     €/day
@@ -87,7 +87,7 @@ export function CarCard({
                 </p>
               </div>
 
-              <div className="flex items-center gap-1">a
+              <div className="flex items-center gap-1">
                 <StarIcon
                   size={16}
                   className="fill-yellow-400 text-yellow-400"

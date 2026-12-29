@@ -43,3 +43,5 @@ export type SearchedCar = {
 export type SearchCarsResult = {
   cars: SearchedCar[];
 };
+
+export type ReadPageArgs = Record<string, never>;
