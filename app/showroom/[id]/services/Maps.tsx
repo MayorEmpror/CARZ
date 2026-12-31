@@ -290,11 +290,23 @@ export function SearchBar({ map, onSelect, placeholder = 'Search for a location'
     debounceRef.current = setTimeout(async () => {
       try {
         const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`,
+          `/api/driver/geocode?q=${encodeURIComponent(query.trim())}`,
           { headers: { Accept: 'application/json' } }
         );
-        const data: GeocodeResult[] = await res.json();
-        setResults(data);
+        if (!res.ok) {
+          setResults([]);
+          return;
+        }
+        const payload: {
+          places?: { label: string; fullLabel?: string; latitude: number; longitude: number }[];
+        } = await res.json();
+        const mapped: GeocodeResult[] = (payload.places ?? []).map((p, idx) => ({
+          place_id: idx,
+          display_name: p.fullLabel || p.label,
+          lat: String(p.latitude),
+          lon: String(p.longitude),
+        }));
+        setResults(mapped);
         setOpen(true);
       } catch (err) {
         console.error('Geocoding error:', err);
@@ -542,46 +554,16 @@ export default function TripMap({
       attributionControl={true}
     >
       {/*
-        Keyless raster basemap, darkened to match the app.
-
-        The filter/tint are applied to a wrapper element around TileLayer
-        rather than to the MapContainer itself — filtering the container would
-        also invert the route polylines, the markers and every control inside
-        it. Leaflet renders tiles into .leaflet-tile-pane, so wrapping just the
-        tile layer is enough to catch them.
-
-        The z-index is below the marker/overlay panes, which Leaflet already
-        manages; this element only wraps the tile layer.
+        CARTO Dark Matter basemap: keyless, CDN-backed, natively dark, and does
+        not return HTTP 403 on Codespaces / deployed domains / Capacitor WebViews
+        the way tile.openstreetmap.org does.
       */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          zIndex: 0,
-          filter: DARK_TILE_FILTER,
-        }}
-      >
-        <TileLayer
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          maxZoom={19}
-          noWrap={true}
-          // The OSM tile usage policy requires a valid identifying Referer or
-          // User-Agent. Requests from the browser carry one automatically;
-          // this attribution string is also a policy requirement, so it is
-          // deliberately left visible rather than stripped.
-        />
-      </div>
-
-      {/* Re-seat contrast against the app's near-black panels. */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          zIndex: 1,
-          background: TILE_TINT,
-          pointerEvents: 'none',
-        }}
+      <TileLayer
+        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        subdomains="abcd"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+        maxZoom={20}
+        noWrap={true}
       />
 
       <InvalidateOnMount />

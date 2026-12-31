@@ -47,7 +47,9 @@ export async function GET(request: NextRequest) {
     // support will read back).
     url.searchParams.set("accept-language", "en");
 
-    // Required by Nominatim's usage policy: identify the app, not the browser.
+    let places: { label: string; fullLabel: string; latitude: number; longitude: number }[] = [];
+
+    // Primary: Nominatim with an explicit User-Agent header.
     const response = await fetch(url, {
       headers: { "User-Agent": "AutoLink-CarRental/1.0 (driver onboarding)" },
       // Nominatim allows caching; a city name doesn't change, so re-geocoding
@@ -55,25 +57,63 @@ export async function GET(request: NextRequest) {
       next: { revalidate: 86400 },
     });
 
-    if (!response.ok) {
-      return NextResponse.json(
-        { error: "Could not look that city up — try again" },
-        { status: 502 }
-      );
+    if (response.ok) {
+      const results = (await response.json()) as NominatimResult[];
+      places = results
+        .filter((r) => r.lat != null && r.lon != null && r.display_name)
+        .map((r) => ({
+          label: simplifyLabel(r.display_name!),
+          fullLabel: r.display_name!,
+          latitude: Number(r.lat),
+          longitude: Number(r.lon),
+        }))
+        .filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
+    } else {
+      // Fallback: Photon (OSM-backed, cloud-friendly) when Nominatim returns 403/429.
+      const photonUrl = new URL("https://photon.komoot.io/api/");
+      photonUrl.searchParams.set("q", query);
+      photonUrl.searchParams.set("limit", "5");
+      photonUrl.searchParams.set("lang", "en");
+
+      const photonRes = await fetch(photonUrl, {
+        headers: { "User-Agent": "AutoLink-CarRental/1.0" },
+        next: { revalidate: 86400 },
+      });
+
+      if (!photonRes.ok) {
+        return NextResponse.json(
+          { error: "Could not look that city up — try again" },
+          { status: 502 }
+        );
+      }
+
+      const photonData = (await photonRes.json()) as {
+        features?: {
+          geometry?: { coordinates?: [number, number] };
+          properties?: { name?: string; city?: string; state?: string; country?: string };
+        }[];
+      };
+
+      places = (photonData.features ?? [])
+        .map((f) => {
+          const coords = f.geometry?.coordinates;
+          const props = f.properties ?? {};
+          const parts = [props.name, props.city, props.state, props.country].filter(
+            (v, idx, arr): v is string => Boolean(v) && arr.indexOf(v) === idx
+          );
+          const fullLabel = parts.join(", ") || query;
+          const shortLabel = [props.name || props.city, props.country]
+            .filter(Boolean)
+            .join(", ") || fullLabel;
+          return {
+            label: shortLabel,
+            fullLabel,
+            latitude: Number(coords?.[1]),
+            longitude: Number(coords?.[0]),
+          };
+        })
+        .filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
     }
-
-    const results = (await response.json()) as NominatimResult[];
-
-    const places = results
-      .filter((r) => r.lat != null && r.lon != null && r.display_name)
-      .map((r) => ({
-        label: simplifyLabel(r.display_name!),
-        latitude: Number(r.lat),
-        longitude: Number(r.lon),
-      }))
-      // A malformed row (non-numeric lat) would reach Leaflet as NaN and blow up
-      // deep in its internals, so it's dropped here rather than rendered.
-      .filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
 
     if (places.length === 0) {
       return NextResponse.json(

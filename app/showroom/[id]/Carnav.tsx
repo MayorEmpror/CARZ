@@ -10,7 +10,6 @@ export default function CarNav({ id }: { id: string }) {
 
   const navItems = [
     { label: "Models", href: `/showroom/${id}` },
-    { label: "Services", href: `/showroom/${id}/services` },
     { label: "Purchase", href: `/showroom/${id}/purchase` },
     { label: "Engine", href: `/showroom/${id}/engine` },
     { label: "Book Specialist", href: `/showroom/${id}/specialist` },
