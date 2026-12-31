@@ -3,8 +3,14 @@ dotenv.config({ path: ".env.local" });
 
 import { createServer } from "http";
 import { Server, DefaultEventsMap } from "socket.io";
-import { Pool } from "pg";
-import { computeEta } from "../lib/hire/tracking";
+import { Pool, Client } from "pg";
+import { haversineKm } from "../lib/hire/geo";
+import {
+  ARRIVED_THRESHOLD_KM,
+  NEARBY_THRESHOLD_KM,
+  computeEta,
+} from "../lib/hire/tracking";
+import { deriveTripPhase } from "../lib/notifications/types";
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -143,25 +149,135 @@ const onlineUsers = new Map<number, Set<string>>();
 const tripLastBroadcastMs = new Map<number, number>();
 const tripLastPersistMs = new Map<number, number>();
 
+interface TripTelemetryState {
+  lat: number;
+  lng: number;
+  ts: number;
+  distanceTraveledKm: number;
+  speedSamples: number;
+  avgSpeedKmh: number | null;
+  maxSpeedKmh: number | null;
+}
+const tripTelemetry = new Map<number, TripTelemetryState>();
+
 interface TripAccessRow {
   order_id: number;
   customer_id: number;
   assigned_driver_id: number | null;
   dropoff_latitude: string;
   dropoff_longitude: string;
+  dropoff_label: string;
   status: string;
+  started_at: Date | string | null;
+  completed_at: Date | string | null;
+  cancelled_at: Date | string | null;
+  driver_nearby_notified_at: Date | string | null;
+  driver_arrived_notified_at: Date | string | null;
+  distance_traveled_km: number | null;
+  avg_speed_kmh: number | null;
+  max_speed_kmh: number | null;
 }
 
 async function getTripAccess(orderId: number): Promise<TripAccessRow | null> {
   if (!Number.isInteger(orderId) || orderId <= 0) return null;
   const result = await pool.query<TripAccessRow>(
-    `SELECT order_id, customer_id, assigned_driver_id, dropoff_latitude, dropoff_longitude, status
+    `SELECT
+       order_id,
+       customer_id,
+       assigned_driver_id,
+       dropoff_latitude,
+       dropoff_longitude,
+       dropoff_label,
+       status,
+       started_at,
+       completed_at,
+       cancelled_at,
+       driver_nearby_notified_at,
+       driver_arrived_notified_at,
+       distance_traveled_km,
+       avg_speed_kmh,
+       max_speed_kmh
      FROM hire_orders
      WHERE order_id = $1`,
     [orderId]
   );
   return result.rows[0] ?? null;
 }
+
+async function emitMilestoneNotification(params: {
+  orderId: number;
+  customerId: number;
+  driverId: number;
+  kind: "driver_nearby" | "trip_arrived";
+  title: string;
+  body: string;
+  eventMessage: string;
+}) {
+  await pool.query(
+    `INSERT INTO trip_events (order_id, actor_id, event_type, message, metadata)
+     VALUES ($1, $2, $3, $4, '{}'::jsonb)`,
+    [params.orderId, params.driverId, params.kind, params.eventMessage]
+  );
+
+  const { rows } = await pool.query(
+    `INSERT INTO trip_notifications (user_id, order_id, kind, title, body, data)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+     RETURNING id, user_id, order_id, rental_id, kind, title, body, data, read_at, created_at`,
+    [
+      params.customerId,
+      params.orderId,
+      params.kind,
+      params.title,
+      params.body,
+      JSON.stringify({ route: `/trips/${params.orderId}` }),
+    ]
+  );
+
+  if (rows[0]) {
+    io.to(`user:${params.customerId}`).emit("notification:new", {
+      ...rows[0],
+      id: Number(rows[0].id),
+    });
+  }
+}
+
+// ---------------------------------------------------------------------
+// PostgreSQL LISTEN/NOTIFY bridge: any API route calling pg_notify on
+// 'trip_notifications' pushes straight to connected web/Capacitor apps.
+// ---------------------------------------------------------------------
+let listenerClient: Client | null = null;
+async function startNotificationListener() {
+  if (!process.env.DATABASE_URL) return;
+  try {
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    client.on("error", (err) => {
+      console.error("[pg-listen] error:", err.message);
+    });
+    client.on("end", () => {
+      listenerClient = null;
+      setTimeout(() => void startNotificationListener(), 3000);
+    });
+    client.on("notification", (msg) => {
+      if (msg.channel !== "trip_notifications" || !msg.payload) return;
+      try {
+        const payload = JSON.parse(msg.payload) as { user_id?: number };
+        if (payload.user_id != null) {
+          io.to(`user:${payload.user_id}`).emit("notification:new", payload);
+        }
+      } catch (parseErr) {
+        console.error("[pg-listen] invalid payload:", parseErr);
+      }
+    });
+    await client.connect();
+    await client.query("LISTEN trip_notifications");
+    listenerClient = client;
+    console.log("[pg-listen] listening on channel 'trip_notifications'");
+  } catch (err) {
+    console.error("[pg-listen] failed to start:", err instanceof Error ? err.message : err);
+    setTimeout(() => void startNotificationListener(), 5000);
+  }
+}
+void startNotificationListener();
 
 function markOnline(userId: number, socketId: string) {
   if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
@@ -179,6 +295,9 @@ io.on("connection", (socket) => {
   console.log(`[socket] ${user.full_name} (user_id=${user.user_id}) connected — ${socket.id}`);
 
   markOnline(user.user_id, socket.id);
+  // Every authenticated socket joins its own personal notification channel so
+  // trip alerts fire anywhere in the app or Capacitor mobile shell.
+  socket.join(`user:${user.user_id}`);
   socket.broadcast.emit("user-online", user.user_id);
 
   // --- join / leave -----------------------------------------------
@@ -333,40 +452,148 @@ io.on("connection", (socket) => {
 
         tripLastBroadcastMs.set(orderId, now);
 
+        // Update in-memory telemetry (distance traveled, smoothed speed, peak speed)
+        const prev = tripTelemetry.get(orderId);
+        let distanceTraveledKm = prev?.distanceTraveledKm ?? Number(trip.distance_traveled_km ?? 0);
+        let derivedSpeed: number | null = speed;
+        if (prev) {
+          const stepKm = haversineKm({ lat: prev.lat, lng: prev.lng }, { lat, lng });
+          const dtSec = Math.max(0.2, (now - prev.ts) / 1000);
+          if (Number.isFinite(stepKm) && stepKm < 5) {
+            distanceTraveledKm = Math.round((distanceTraveledKm + stepKm) * 1000) / 1000;
+            if (derivedSpeed == null && stepKm > 0.005) {
+              const kmh = (stepKm / dtSec) * 3600;
+              if (kmh >= 0 && kmh <= 180) derivedSpeed = Math.round(kmh * 10) / 10;
+            }
+          }
+        }
+
+        let speedSamples = prev?.speedSamples ?? 0;
+        let avgSpeedKmh = prev?.avgSpeedKmh ?? (trip.avg_speed_kmh != null ? Number(trip.avg_speed_kmh) : null);
+        let maxSpeedKmh = prev?.maxSpeedKmh ?? (trip.max_speed_kmh != null ? Number(trip.max_speed_kmh) : null);
+        if (derivedSpeed != null && Number.isFinite(derivedSpeed) && derivedSpeed >= 0 && derivedSpeed <= 180) {
+          avgSpeedKmh =
+            avgSpeedKmh == null || speedSamples === 0
+              ? derivedSpeed
+              : Math.round(((avgSpeedKmh * speedSamples + derivedSpeed) / (speedSamples + 1)) * 10) / 10;
+          speedSamples += 1;
+          maxSpeedKmh = maxSpeedKmh == null ? derivedSpeed : Math.max(maxSpeedKmh, derivedSpeed);
+        }
+
+        tripTelemetry.set(orderId, {
+          lat,
+          lng,
+          ts: now,
+          distanceTraveledKm,
+          speedSamples,
+          avgSpeedKmh,
+          maxSpeedKmh,
+        });
+
         const destination = {
           lat: Number(trip.dropoff_latitude),
           lng: Number(trip.dropoff_longitude),
         };
-        const { remainingKm, etaMin } = computeEta({ lat, lng }, destination);
+        const { remainingKm, etaMin } = computeEta(
+          { lat, lng },
+          destination,
+          avgSpeedKmh != null && avgSpeedKmh > 5 ? avgSpeedKmh : undefined,
+        );
         const recordedAt = new Date(now).toISOString();
 
-        // Persist to Postgres at most once every 5 seconds per order.
+        // Geofence milestones: alert the customer exactly once per trip.
+        let milestone: "driver_nearby" | "trip_arrived" | null = null;
+        let driverArrivedAt = trip.driver_arrived_notified_at;
+        if (remainingKm <= NEARBY_THRESHOLD_KM && !trip.driver_nearby_notified_at) {
+          const upd = await pool.query(
+            `UPDATE hire_orders
+             SET driver_nearby_notified_at = NOW()
+             WHERE order_id = $1 AND driver_nearby_notified_at IS NULL
+             RETURNING order_id`,
+            [orderId]
+          );
+          if ((upd.rowCount ?? 0) > 0) {
+            milestone = "driver_nearby";
+            await emitMilestoneNotification({
+              orderId,
+              customerId: trip.customer_id,
+              driverId: user.user_id,
+              kind: "driver_nearby",
+              title: `Trip #${orderId}: Approaching destination`,
+              body: `Less than 1 km remaining (${remainingKm.toFixed(2)} km away).`,
+              eventMessage: `Approaching drop-off (${remainingKm.toFixed(2)} km remaining).`,
+            });
+          }
+        }
+
+        if (remainingKm <= ARRIVED_THRESHOLD_KM && !trip.driver_arrived_notified_at) {
+          const upd = await pool.query(
+            `UPDATE hire_orders
+             SET driver_arrived_notified_at = NOW()
+             WHERE order_id = $1 AND driver_arrived_notified_at IS NULL
+             RETURNING driver_arrived_notified_at`,
+            [orderId]
+          );
+          if ((upd.rowCount ?? 0) > 0) {
+            milestone = "trip_arrived";
+            driverArrivedAt = upd.rows[0].driver_arrived_notified_at;
+            await emitMilestoneNotification({
+              orderId,
+              customerId: trip.customer_id,
+              driverId: user.user_id,
+              kind: "trip_arrived",
+              title: `Trip #${orderId}: You have arrived!`,
+              body: `Arrived at ${trip.dropoff_label}.`,
+              eventMessage: `Driver arrived at destination.`,
+            });
+          }
+        }
+
+        // Persist to Postgres at most once every 5 seconds (or immediately on milestone).
         const lastPersist = tripLastPersistMs.get(orderId) ?? 0;
-        if (now - lastPersist >= 5000) {
+        if (milestone !== null || now - lastPersist >= 5000) {
           tripLastPersistMs.set(orderId, now);
           await pool.query(
             `INSERT INTO trip_locations (order_id, driver_id, lat, lng, speed, heading, recorded_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [orderId, user.user_id, lat, lng, speed, heading, recordedAt]
+            [orderId, user.user_id, lat, lng, derivedSpeed, heading, recordedAt]
           );
           await pool.query(
             `UPDATE hire_orders
-             SET last_lat = $2, last_lng = $3, last_seen_at = $4
+             SET last_lat = $2,
+                 last_lng = $3,
+                 last_seen_at = $4,
+                 distance_traveled_km = $5,
+                 avg_speed_kmh = $6,
+                 max_speed_kmh = $7
              WHERE order_id = $1`,
-            [orderId, lat, lng, recordedAt]
+            [orderId, lat, lng, recordedAt, distanceTraveledKm, avgSpeedKmh, maxSpeedKmh]
           );
         }
+
+        const phase = deriveTripPhase({
+          status: trip.status,
+          started_at: trip.started_at,
+          driver_arrived_notified_at: driverArrivedAt,
+          completed_at: trip.completed_at,
+          cancelled_at: trip.cancelled_at,
+        });
 
         io.to(`trip:${orderId}`).emit("trip:location", {
           orderId,
           driverId: user.user_id,
           lat,
           lng,
-          speed,
+          speed: derivedSpeed,
           heading,
           recordedAt,
           remainingKm,
           etaMin,
+          distanceTraveledKm,
+          avgSpeedKmh,
+          maxSpeedKmh,
+          phase,
+          milestone,
         });
       } catch (err) {
         console.error("[trip:location]", err);

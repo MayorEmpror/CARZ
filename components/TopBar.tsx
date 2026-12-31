@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { SessionUser } from "@/lib/IAM/session";
 import { Crown, MapPin, Building2, Navigation } from "lucide-react";
+import { NotificationBell } from "@/components/mobile/NotificationBell";
 
 interface Data {
   user: SessionUser;
@@ -86,6 +87,7 @@ export default function TopBar({ user }: Data) {
       </div>
 
       <div className="flex items-center gap-3">
+        <NotificationBell />
         <Link
           href="/trips"
           className="flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-800"

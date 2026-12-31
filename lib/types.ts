@@ -262,6 +262,7 @@ export interface CarpoolApplication {
 export interface HireOrder {
   order_id: number;
   customer_id: number;
+  car_id?: number | null;
 
   pickup_label: string;
   // pg returns NUMERIC as a string, not a JS number.
@@ -315,6 +316,7 @@ export interface CreateHireOrderData {
   distance_km: number;
   duration_min: number;
   notes?: string;
+  car_id?: number | null;
 }
 
 /**

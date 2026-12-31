@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getCurrentUser } from "@/lib/IAM/session";
+import { createTripNotification, recordTripEvent } from "@/lib/notifications/server";
 import type { HireOrder } from "@/lib/types";
 
 /**
@@ -143,6 +144,23 @@ export async function POST(
       `,
       [user.user_id, orderId]
     );
+
+    if (status === "accepted") {
+      await recordTripEvent({
+        orderId,
+        actorId: user.user_id,
+        eventType: "offer_received",
+        message: `${user.full_name} offered to drive this trip.`,
+      });
+      await createTripNotification({
+        userId: Number(order.customer_id),
+        orderId,
+        kind: "offer_received",
+        title: `Driver offer on Trip #${orderId}`,
+        body: `${user.full_name} is ready to take your trip. Open Hire Driver to confirm.`,
+        data: { route: "/showroom?tab=hire" },
+      });
+    }
 
     // Return the order as the driver should now see it, so the client reflects
     // server state without a second round trip. The my_offer_status subquery

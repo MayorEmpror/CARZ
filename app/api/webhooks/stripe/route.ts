@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import pool from "@/lib/db";
+import { createTripNotification } from "@/lib/notifications/server";
 
 // The webhook is the only trusted payment signal: the success_url redirect can
 // be visited without paying, retried, or skipped if the tab closes. Keep every
@@ -34,15 +35,27 @@ async function updateRentalStatus(
   status: RentalStatus,
   stripePaymentIntentId?: string | null,
 ): Promise<boolean> {
-  const result = await pool.query(
+  const result = await pool.query<{ rental_id: number; customer_id: number; total_amount: string }>(
     `UPDATE rentals
      SET status = $1,
          hold_expires_at = NULL,
          stripe_payment_intent_id = COALESCE($2, stripe_payment_intent_id)
      WHERE rental_id = $3
-     RETURNING rental_id`,
+     RETURNING rental_id, customer_id, total_amount`,
     [status, stripePaymentIntentId ?? null, rentalId],
   );
+
+  if (result.rowCount === 1 && status === "paid") {
+    const row = result.rows[0];
+    await createTripNotification({
+      userId: row.customer_id,
+      rentalId: row.rental_id,
+      kind: "rental_confirmed",
+      title: `Rental #${row.rental_id} confirmed`,
+      body: `Payment of €${Number(row.total_amount ?? 0).toFixed(2)} received. View your booking in Trips & Rentals.`,
+      data: { route: "/trips" },
+    }).catch(() => {});
+  }
 
   return result.rowCount === 1;
 }

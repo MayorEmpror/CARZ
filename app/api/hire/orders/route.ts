@@ -3,6 +3,7 @@ import pool from "@/lib/db";
 import { getCurrentUser } from "@/lib/IAM/session";
 import { isValidCoordinate, parseTimestamp } from "@/lib/carpool/validate";
 import { calculateFare } from "@/lib/hire/fare";
+import { createTripNotification, recordTripEvent } from "@/lib/notifications/server";
 import type { HireOrder } from "@/lib/types";
 
 /**
@@ -161,6 +162,16 @@ export async function POST(request: NextRequest) {
     }
 
     const notes = String(body.notes ?? "").trim() || null;
+    const rawCarId = body.car_id != null && body.car_id !== "" ? Number(body.car_id) : null;
+    const carId =
+      rawCarId != null && Number.isInteger(rawCarId) && rawCarId > 0 ? rawCarId : null;
+
+    if (carId != null) {
+      const carCheck = await client.query(`SELECT 1 FROM cars WHERE car_id = $1`, [carId]);
+      if ((carCheck.rowCount ?? 0) === 0) {
+        return NextResponse.json({ error: "Selected car not found" }, { status: 400 });
+      }
+    }
 
     // ── Insert the order and fan out notifications, atomically ────────────
 
@@ -170,6 +181,7 @@ export async function POST(request: NextRequest) {
       `
       INSERT INTO hire_orders (
         customer_id,
+        car_id,
         pickup_label, pickup_latitude, pickup_longitude,
         dropoff_label, dropoff_latitude, dropoff_longitude,
         depart_at,
@@ -177,11 +189,12 @@ export async function POST(request: NextRequest) {
         base_fare, distance_charge, service_fee, total_fare,
         notes
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING *
       `,
       [
         user.user_id,
+        carId,
         pickupLabel,
         Number(body.pickup_latitude),
         Number(body.pickup_longitude),
@@ -237,7 +250,7 @@ export async function POST(request: NextRequest) {
     // without an explicit cast it deduces int from the INSERT target and then
     // fails with "inconsistent types deduced for parameter $1" when it reaches
     // the || expressions. Casting at each use site settles it.
-    const notifyResult = await client.query(
+    const notifyResult = await client.query<{ driver_id: number }>(
       `
       INSERT INTO driver_notifications (driver_id, order_id, title, body)
       SELECT
@@ -259,6 +272,7 @@ export async function POST(request: NextRequest) {
           )))
         ) <= p.service_radius_km
       ON CONFLICT (driver_id, order_id) DO NOTHING
+      RETURNING driver_id
       `,
       [
         order.order_id,
@@ -273,6 +287,45 @@ export async function POST(request: NextRequest) {
         Number(body.pickup_longitude),
       ]
     );
+
+    await recordTripEvent(
+      {
+        orderId: order.order_id,
+        actorId: user.user_id,
+        eventType: "requested",
+        message: `Ride requested from ${pickupLabel} to ${dropoffLabel} (${notifyResult.rowCount ?? 0} driver(s) notified).`,
+      },
+      client,
+    );
+
+    await createTripNotification(
+      {
+        userId: user.user_id,
+        orderId: order.order_id,
+        kind: "trip_created",
+        title: `Trip #${order.order_id} requested`,
+        body:
+          (notifyResult.rowCount ?? 0) > 0
+            ? `Sent to ${notifyResult.rowCount} nearby driver(s). We'll alert you as offers arrive.`
+            : "No drivers are in range right now. We'll keep your request open.",
+        data: { route: `/trips/${order.order_id}` },
+      },
+      client,
+    );
+
+    for (const row of notifyResult.rows) {
+      await createTripNotification(
+        {
+          userId: row.driver_id,
+          orderId: order.order_id,
+          kind: "offer_request",
+          title: `New ride request #${order.order_id}`,
+          body: `${pickupLabel} → ${dropoffLabel} · ${distanceKm.toFixed(1)} km · €${fare.total_fare.toFixed(2)}`,
+          data: { route: "/driver" },
+        },
+        client,
+      );
+    }
 
     await client.query("COMMIT");
 

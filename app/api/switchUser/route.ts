@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import pool from "@/lib/db";
+import { getActiveSessionId } from "@/lib/IAM/session";
 import { switchRoleSession } from "@/lib/services";
 
 export async function POST(request: Request) {
   const cookieStore = await cookies();
-  const sessionId = cookieStore.get("session_id")?.value;
+  const sessionId = await getActiveSessionId();
 
   if (!sessionId) {
     return NextResponse.json({ message: "Not authenticated." }, { status: 401 });
@@ -48,7 +49,10 @@ export async function POST(request: Request) {
       maxAge: 60 * 60 * 24 * 7,
     });
 
-    return NextResponse.json({ success: true, role: user.role }, { status: 200 });
+    return NextResponse.json(
+      { success: true, role: user.role, sessionId: newSessionId, user },
+      { status: 200 }
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : "Could not switch role.";
     return NextResponse.json({ success: false, message }, { status: 400 });

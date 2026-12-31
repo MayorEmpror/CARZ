@@ -42,3 +42,5 @@ yarn-error.log*
 next-env.d.ts
 
 MeshFleet_100/
+mobile-app/node_modules/
+mobile-app/dist/

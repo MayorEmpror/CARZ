@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getCurrentUser } from "@/lib/IAM/session";
+import { createTripNotification, recordTripEvent } from "@/lib/notifications/server";
 import type { HireOffer, HireOrder } from "@/lib/types";
 
 /**
@@ -273,6 +274,40 @@ export async function PATCH(
       WHERE order_id = $1 AND status = 'accepted' AND driver_id <> $2
       `,
       [orderId, driverId]
+    );
+
+    await recordTripEvent(
+      {
+        orderId,
+        actorId: user.user_id,
+        eventType: "driver_assigned",
+        message: `Driver assigned to Trip #${orderId}. Ready for live tracking.`,
+      },
+      client,
+    );
+
+    await createTripNotification(
+      {
+        userId: driverId,
+        orderId,
+        kind: "driver_assigned",
+        title: `You're assigned to Trip #${orderId}!`,
+        body: "Tap to open the live trip map and start driving when ready.",
+        data: { route: `/trips/${orderId}` },
+      },
+      client,
+    );
+
+    await createTripNotification(
+      {
+        userId: user.user_id,
+        orderId,
+        kind: "driver_assigned",
+        title: `Driver confirmed for Trip #${orderId}`,
+        body: "Track your driver live as soon as they start the trip.",
+        data: { route: `/trips/${orderId}` },
+      },
+      client,
     );
 
     await client.query("COMMIT");

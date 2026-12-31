@@ -37,6 +37,8 @@ import type { SearchPoint } from './Maps';
 export interface HirePanelProps {
   /** The signed-in user, resolved server-side by the page. */
   viewerId: string;
+  /** Optional car selected from /showroom?tab=hire&carId=<id>. */
+  carId?: number | null;
   /** Origin/destination currently set in the page's own From/To search bars. */
   fromPoint: SearchPoint | null;
   toPoint: SearchPoint | null;
@@ -82,6 +84,7 @@ const EMPTY_FORM: FormState = { departAt: '', notes: '' };
 
 export default function HirePanel({
   viewerId,
+  carId,
   fromPoint,
   toPoint,
   routeInfo,
@@ -241,6 +244,7 @@ export default function HirePanel({
         distance_km: routeInfo.distanceKm,
         duration_min: Math.round(routeInfo.durationMin),
         notes: form.notes,
+        car_id: carId ?? null,
       });
 
       setForm(EMPTY_FORM);

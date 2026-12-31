@@ -175,6 +175,7 @@ const clearDropoff = useCallback(() => {
           )}
           <HirePanel
             viewerId={viewerId}
+            carId={selectedCar?.car_id ?? null}
             fromPoint={fromPoint}
             toPoint={toPoint}
             routeInfo={routeInfo}

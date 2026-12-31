@@ -6,8 +6,14 @@ export async function POST(req: NextRequest) {
 
     try {
 
+        const authHeader = req.headers.get("authorization");
+        const bearerToken =
+            authHeader && authHeader.toLowerCase().startsWith("bearer ")
+                ? authHeader.slice(7).trim()
+                : undefined;
+
         const sessionId =
-            req.cookies.get("session_id")?.value;
+            bearerToken || req.cookies.get("session_id")?.value;
 
 
         const result = await logoutHandler(
