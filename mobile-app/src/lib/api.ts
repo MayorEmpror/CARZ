@@ -47,6 +47,69 @@ export function buildSimulatedRoute(start: LatLng, end: LatLng, steps = 40): Lat
   return pts;
 }
 
+export async function fetchRoadRoute(
+  start: LatLng,
+  end: LatLng,
+  signal?: AbortSignal,
+): Promise<{
+  points: LatLng[];
+  distanceKm: number | null;
+  durationMin: number | null;
+  isRoadRoute: boolean;
+}> {
+  try {
+    const url =
+      `https://router.project-osrm.org/route/v1/driving/` +
+      `${start.lng},${start.lat};${end.lng},${end.lat}` +
+      `?overview=full&geometries=geojson`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error(`OSRM HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      code?: string;
+      routes?: Array<{
+        distance?: number;
+        duration?: number;
+        geometry?: { coordinates?: Array<[number, number]> };
+      }>;
+    };
+    const route = data.routes?.[0];
+    const coords = route?.geometry?.coordinates;
+    if (data.code !== "Ok" || !coords || coords.length < 2) {
+      throw new Error("No route");
+    }
+    const points = coords
+      .map(([lng, lat]) => ({ lat, lng }))
+      .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+    if (points.length < 2) throw new Error("Empty geometry");
+    return {
+      points,
+      distanceKm:
+        route.distance != null ? Math.round((route.distance / 1000) * 10) / 10 : null,
+      durationMin:
+        route.duration != null ? Math.max(1, Math.round(route.duration / 60)) : null,
+      isRoadRoute: true,
+    };
+  } catch {
+    return {
+      points: buildSimulatedRoute(start, end, 40),
+      distanceKm: null,
+      durationMin: null,
+      isRoadRoute: false,
+    };
+  }
+}
+
+export function sampleWaypoints(points: LatLng[], maxPoints = 90): LatLng[] {
+  if (points.length <= maxPoints) return points;
+  const out: LatLng[] = [points[0]];
+  const step = (points.length - 1) / (maxPoints - 1);
+  for (let i = 1; i < maxPoints - 1; i++) {
+    out.push(points[Math.round(i * step)]);
+  }
+  out.push(points[points.length - 1]);
+  return out;
+}
+
 export function formatElapsed(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
   const hrs = Math.floor(safe / 3600);

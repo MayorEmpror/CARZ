@@ -1,15 +1,18 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BellRing,
+  Car,
   CheckCheck,
+  Clock,
   LogOut,
   Send,
   Server,
   UserCheck,
 } from "lucide-react";
 import { apiRequest } from "../lib/api";
+import { formatCurrency } from "../lib/format";
 import { hapticLight, hapticSuccess } from "../lib/native";
-import type { AppUser, TripNotification, UserRole } from "../types";
+import type { AppUser, RentalSummary, TripNotification, UserRole } from "../types";
 
 interface ProfileAlertsTabProps {
   serverUrl: string;
@@ -47,6 +50,27 @@ export default function ProfileAlertsTab({
   const [draftServer, setDraftServer] = useState(serverUrl);
   const [serverMsg, setServerMsg] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
+  const [rentals, setRentals] = useState<Array<RentalSummary & { holdExpiresAt?: string | null }>>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (user.role !== "customer") return;
+    let active = true;
+    apiRequest<{ rentals: Array<RentalSummary & { holdExpiresAt?: string | null }> }>(
+      serverUrl,
+      "/api/rentals/mine",
+      { token: sessionId },
+    )
+      .then((res) => {
+        if (active) setRentals(res.rentals ?? []);
+      })
+      .catch(() => {});
+    const tick = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      active = false;
+      clearInterval(tick);
+    };
+  }, [serverUrl, sessionId, user.role]);
 
   async function saveServer() {
     setServerMsg("Pinging…");
@@ -130,6 +154,62 @@ export default function ProfileAlertsTab({
           ))}
         </div>
       </div>
+
+      {/* Booked cars + live hold timer */}
+      {user.role === "customer" && rentals.length > 0 && (
+        <div className="mt-4 rounded-2xl border border-white/10 bg-neutral-900/75 p-4">
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-white">
+            <Car size={13} className="text-emerald-400" />
+            Your booked cars
+          </p>
+          <div className="space-y-2">
+            {rentals.slice(0, 3).map((r) => {
+              const isHold = r.status === "pending" || r.status === "payment_pending";
+              const diffSec = r.holdExpiresAt
+                ? Math.floor((new Date(r.holdExpiresAt).getTime() - nowMs) / 1000)
+                : 0;
+              const mins = Math.max(0, Math.floor(diffSec / 60));
+              const secs = Math.max(0, diffSec % 60);
+              return (
+                <div
+                  key={r.rentalId}
+                  className={`rounded-xl border p-3 text-xs ${
+                    isHold
+                      ? "border-amber-400/30 bg-amber-500/10"
+                      : "border-white/10 bg-black/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate font-semibold text-white">
+                      {r.make} {r.model}
+                    </p>
+                    <span className="shrink-0 font-semibold text-white">
+                      {formatCurrency(r.totalAmount, "€", 2)}
+                    </span>
+                  </div>
+                  {isHold ? (
+                    <>
+                      <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-200">
+                        <Clock size={11} />
+                        {diffSec > 0
+                          ? `Hold expires in ${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+                          : "Hold expired — releasing automatically"}
+                      </p>
+                      <p className="mt-1 text-[10px] leading-snug text-neutral-300">
+                        Pay within 10 min or the hold releases. Charged in error? Submit a rebuttal from Trips &amp; Rentals.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="mt-1 text-[10.5px] capitalize text-emerald-300">
+                      {r.status.replace("_", " ")}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Trip Notifications */}
       <div className="mt-4 rounded-2xl border border-white/10 bg-neutral-900/75">

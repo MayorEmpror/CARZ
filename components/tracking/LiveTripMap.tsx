@@ -168,14 +168,14 @@ export default function LiveTripMap({
     <MapContainer
       center={center}
       zoom={12}
-      className="h-full w-full bg-[#0a0a0c]"
+      className="h-full w-full bg-[#0a0a0c] dark-osm-tiles"
       zoomControl={false}
     >
       <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        subdomains="abcd"
-        maxZoom={20}
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, Tiles style by <a href="https://www.hotosm.org/">HOT</a>'
+        url="https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png"
+        subdomains="abc"
+        maxZoom={19}
       />
       <FitBounds pickup={pickup} dropoff={dropoff} recenterSignal={recenterSignal} />
       <FollowDriver position={smoothPos} enabled={followDriver} />

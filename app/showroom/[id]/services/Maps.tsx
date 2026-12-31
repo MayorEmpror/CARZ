@@ -549,20 +549,21 @@ export default function TripMap({
       maxBoundsViscosity={1.0}
       worldCopyJump={false}
       keyboard={false}
+      className="dark-osm-tiles"
       style={{ width: '100%', height: '100%', background: '#151622' }}
       zoomControl={true}
       attributionControl={true}
     >
       {/*
-        CARTO Dark Matter basemap: keyless, CDN-backed, natively dark, and does
-        not return HTTP 403 on Codespaces / deployed domains / Capacitor WebViews
-        the way tile.openstreetmap.org does.
+        OpenStreetMap HOT raster tiles: keyless, genuine OSM street data, no
+        CARTO API-key watermark and no tile.openstreetmap.org 403 block on
+        Codespaces. Styled dark solely on .leaflet-tile-pane via CSS.
       */}
       <TileLayer
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        subdomains="abcd"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-        maxZoom={20}
+        url="https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png"
+        subdomains="abc"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, Tiles style by <a href="https://www.hotosm.org/">HOT</a>'
+        maxZoom={19}
         noWrap={true}
       />
 

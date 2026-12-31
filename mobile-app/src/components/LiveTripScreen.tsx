@@ -17,7 +17,7 @@ import {
   Star,
   XCircle,
 } from "lucide-react";
-import { apiRequest, buildSimulatedRoute, formatElapsed } from "../lib/api";
+import { apiRequest, buildSimulatedRoute, fetchRoadRoute, formatElapsed, sampleWaypoints } from "../lib/api";
 import { formatCurrency } from "../lib/format";
 import { getOrConnectSocket } from "../lib/socket";
 import {
@@ -168,10 +168,28 @@ export default function LiveTripScreen({
     };
   }, [data?.trip.orderId, serverUrl, sessionId, orderId, stopGps, stopSim]);
 
+  const [roadRoute, setRoadRoute] = useState<LatLng[]>([]);
+
+  useEffect(() => {
+    if (!data) return;
+    const controller = new AbortController();
+    fetchRoadRoute(data.trip.pickup, data.trip.dropoff, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted && res.points.length >= 2) {
+          setRoadRoute(res.points);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [data?.trip.pickup.lat, data?.trip.pickup.lng, data?.trip.dropoff.lat, data?.trip.dropoff.lng]);
+
   const routePoints = useMemo(() => {
+    if (roadRoute.length >= 2) return roadRoute;
     if (!data) return [];
     return buildSimulatedRoute(data.trip.pickup, data.trip.dropoff, 40);
-  }, [data?.trip.pickup.lat, data?.trip.pickup.lng, data?.trip.dropoff.lat, data?.trip.dropoff.lng]);
+  }, [roadRoute, data?.trip.pickup.lat, data?.trip.pickup.lng, data?.trip.dropoff.lat, data?.trip.dropoff.lng]);
+
+  const simWaypoints = useMemo(() => sampleWaypoints(routePoints, 90), [routePoints]);
 
   function emitLoc(lat: number, lng: number, speed: number | null, heading: number | null) {
     const socket = getOrConnectSocket(serverUrl, sessionId);
@@ -223,11 +241,11 @@ export default function LiveTripScreen({
 
     const tick = () => {
       const i = simIdxRef.current;
-      const pt = routePoints[i];
-      const next = routePoints[Math.min(i + 1, routePoints.length - 1)];
+      const pt = simWaypoints[i];
+      const next = simWaypoints[Math.min(i + 1, simWaypoints.length - 1)];
       const heading = (Math.atan2(next.lng - pt.lng, next.lat - pt.lat) * 180) / Math.PI;
       emitLoc(pt.lat, pt.lng, 44, heading);
-      if (i >= routePoints.length - 1) stopSim();
+      if (i >= simWaypoints.length - 1) stopSim();
       else simIdxRef.current += 1;
     };
     tick();

@@ -76,9 +76,9 @@ export default function LeafletMap({
       attributionControl: false,
     });
 
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd",
-      maxZoom: 20,
+    L.tileLayer("https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png", {
+      subdomains: "abc",
+      maxZoom: 19,
     }).addTo(map);
 
     map.on("click", (e: L.LeafletMouseEvent) => {
@@ -253,5 +253,5 @@ export default function LeafletMap({
     }
   }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng, recenterSignal]);
 
-  return <div ref={containerRef} className={className} />;
+  return <div ref={containerRef} className={`${className} dark-osm-tiles`} />;
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getCurrentUser } from "@/lib/IAM/session";
 import { calculateFare } from "@/lib/hire/fare";
+import { createTripNotification } from "@/lib/notifications/server";
 
 export async function POST(request: NextRequest) {
   const user = await getCurrentUser();
@@ -135,7 +136,7 @@ export async function POST(request: NextRequest) {
 
       const carResult = await client.query(
         `
-        SELECT car_id, status
+        SELECT car_id, owner_id, make, model, status
         FROM cars
         WHERE car_id = $1
         FOR UPDATE
@@ -300,10 +301,46 @@ export async function POST(request: NextRequest) {
 
       await client.query("COMMIT");
 
+      const createdRental = result.rows[0];
+      const carLabel = `${car.make ?? "Car"} ${car.model ?? ""}`.trim();
+      const holdExpiry = createdRental.hold_expires_at
+        ? new Date(createdRental.hold_expires_at)
+        : new Date(Date.now() + 10 * 60 * 1000);
+      const holdTimeText = holdExpiry.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+
+      // Notify customer about the 10-minute payment hold & automatic release / rebuttal policy.
+      void createTripNotification({
+        userId: user.user_id,
+        rentalId: Number(createdRental.rental_id),
+        kind: "rental_hold_created",
+        title: `Car held: ${carLabel} (10 min)`,
+        body: `Reserved until ${holdTimeText}. Pay before the timer expires or the booking is automatically released. If you believe a charge went through after expiry, submit a rebuttal via Trips & Rentals.`,
+        data: {
+          route: `/rentals/${createdRental.rental_id}/payment`,
+          holdExpiresAt: holdExpiry.toISOString(),
+          carLabel,
+        },
+      }).catch(() => {});
+
+      // Notify the vehicle owner about the incoming hold.
+      if (car.owner_id && Number(car.owner_id) !== user.user_id) {
+        void createTripNotification({
+          userId: Number(car.owner_id),
+          rentalId: Number(createdRental.rental_id),
+          kind: "rental_reminder",
+          title: `New booking hold: ${carLabel}`,
+          body: `${user.full_name} reserved Rental #${createdRental.rental_id}. Waiting for payment until ${holdTimeText}.`,
+          data: { route: "/dashboard" },
+        }).catch(() => {});
+      }
+
       return NextResponse.json(
         {
           message: "Rental hold created successfully",
-          rental: result.rows[0],
+          rental: createdRental,
         },
         { status: 201 }
       );

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, MapPin, Navigation, Search, X } from "lucide-react";
-import { apiRequest, calculateFare, haversineKm } from "../lib/api";
+import { apiRequest, calculateFare, fetchRoadRoute, haversineKm } from "../lib/api";
 import { formatCurrency, formatWholeNumber, getDailyRate } from "../lib/format";
 import { hapticLight, hapticSuccess } from "../lib/native";
 import LeafletMap from "./LeafletMap";
@@ -82,13 +82,42 @@ export default function HireTab({
     if (activeOrderId != null) void loadOffers(activeOrderId);
   }, [activeOrderId]);
 
-  const distanceKm = useMemo(() => {
-    if (!pickup || !dropoff) return null;
-    const km = haversineKm(pickup, dropoff) * 1.25; // slight road factor
-    return Math.max(0.5, Math.round(km * 10) / 10);
-  }, [pickup, dropoff]);
+  const [roadPreview, setRoadPreview] = useState<{
+    points: LatLng[];
+    distanceKm: number | null;
+    durationMin: number | null;
+  } | null>(null);
 
-  const durationMin = distanceKm ? Math.max(5, Math.round((distanceKm / 35) * 60)) : null;
+  useEffect(() => {
+    if (!pickup || !dropoff) {
+      setRoadPreview(null);
+      return;
+    }
+    const controller = new AbortController();
+    fetchRoadRoute(pickup, dropoff, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setRoadPreview({
+            points: res.points,
+            distanceKm: res.distanceKm,
+            durationMin: res.durationMin,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng]);
+
+  const distanceKm = useMemo(() => {
+    if (roadPreview?.distanceKm != null) return roadPreview.distanceKm;
+    if (!pickup || !dropoff) return null;
+    const km = haversineKm(pickup, dropoff) * 1.25; // fallback estimate if OSRM unreachable
+    return Math.max(0.5, Math.round(km * 10) / 10);
+  }, [roadPreview?.distanceKm, pickup, dropoff]);
+
+  const durationMin =
+    roadPreview?.durationMin ??
+    (distanceKm ? Math.max(5, Math.round((distanceKm / 35) * 60)) : null);
   const fare = distanceKm ? calculateFare(distanceKm) : null;
 
   async function handleGeocode() {
@@ -191,6 +220,7 @@ export default function HireTab({
         <LeafletMap
           pickup={pickup}
           dropoff={dropoff}
+          routePoints={roadPreview?.points}
           onMapClick={(ll) =>
             applyPoint(ll, `${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)}`)
           }

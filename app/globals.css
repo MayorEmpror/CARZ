@@ -43,6 +43,11 @@ body {
   user-select: none ;
 }
 
+/* Darken keyless OpenStreetMap HOT tiles without inverting markers, routes, or popups. */
+.dark-osm-tiles .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(75%);
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

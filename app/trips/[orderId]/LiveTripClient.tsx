@@ -27,6 +27,7 @@ import {
   formatElapsed,
   type TripLocationUpdate,
 } from "@/lib/hire/tracking";
+import { buildSimulationWaypoints, fetchRoadRoute } from "@/lib/hire/routing";
 import type { LatLng } from "@/lib/hire/geo";
 import { formatCurrency } from "@/lib/format";
 import {
@@ -247,10 +248,31 @@ export default function LiveTripClient({ orderId }: { orderId: number }) {
     };
   }, [data?.trip.orderId, orderId, stopGps, stopSimulation]);
 
-  const simulatedRoute = useMemo(() => {
+  const [roadRoute, setRoadRoute] = useState<LatLng[]>([]);
+
+  useEffect(() => {
+    if (!data) return;
+    const controller = new AbortController();
+    fetchRoadRoute(data.trip.pickup, data.trip.dropoff, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted && res.points.length >= 2) {
+          setRoadRoute(res.points);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [data?.trip.pickup.lat, data?.trip.pickup.lng, data?.trip.dropoff.lat, data?.trip.dropoff.lng]);
+
+  const plannedRoute = useMemo(() => {
+    if (roadRoute.length >= 2) return roadRoute;
     if (!data) return [];
     return buildSimulatedRoute(data.trip.pickup, data.trip.dropoff, 40);
-  }, [data?.trip.pickup.lat, data?.trip.pickup.lng, data?.trip.dropoff.lat, data?.trip.dropoff.lng]);
+  }, [roadRoute, data?.trip.pickup.lat, data?.trip.pickup.lng, data?.trip.dropoff.lat, data?.trip.dropoff.lng]);
+
+  const simulatedRoute = useMemo(
+    () => buildSimulationWaypoints(plannedRoute, 90),
+    [plannedRoute],
+  );
 
   const emitLocation = useCallback(
     async (lat: number, lng: number, speed: number | null, heading: number | null) => {
@@ -470,7 +492,7 @@ export default function LiveTripClient({ orderId }: { orderId: number }) {
         dropoff={data.trip.dropoff}
         driverPosition={driverPos}
         heading={location?.heading}
-        routePoints={simulatedRoute}
+        routePoints={plannedRoute}
         breadcrumbs={breadcrumbs}
         followDriver={followDriver}
         recenterSignal={recenterSignal}

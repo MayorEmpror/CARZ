@@ -9,8 +9,11 @@ export type TripNotificationKind =
   | "trip_completed"
   | "trip_cancelled"
   | "trip_rated"
+  | "rental_hold_created"
   | "rental_confirmed"
   | "rental_reminder"
+  | "rental_expired"
+  | "rental_cancelled"
   | "sos_alert"
   | "test";
 
@@ -84,8 +87,15 @@ export function getNotificationTargetRoute(notification: {
   if (notification.order_id) {
     return `/trips/${notification.order_id}`;
   }
-  if (notification.rental_id) {
+  if (
+    notification.rental_id &&
+    (notification.kind === "rental_hold_created" ||
+      notification.kind === "rental_reminder")
+  ) {
     return `/rentals/${notification.rental_id}/payment`;
+  }
+  if (notification.rental_id) {
+    return "/trips";
   }
   return "/trips";
 }

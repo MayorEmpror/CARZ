@@ -24,3 +24,7 @@ body,
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+.dark-osm-tiles .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(75%);
+}

@@ -55,6 +55,16 @@ async function updateRentalStatus(
       body: `Payment of €${Number(row.total_amount ?? 0).toFixed(2)} received. View your booking in Trips & Rentals.`,
       data: { route: "/trips" },
     }).catch(() => {});
+  } else if (result.rowCount === 1 && status === "cancelled") {
+    const row = result.rows[0];
+    await createTripNotification({
+      userId: row.customer_id,
+      rentalId: row.rental_id,
+      kind: "rental_cancelled",
+      title: `Rental #${row.rental_id} released — unpaid`,
+      body: "Payment failed or timed out, so your booking hold was cancelled. If you were charged in error, submit a rebuttal from Trips & Rentals.",
+      data: { route: "/trips" },
+    }).catch(() => {});
   }
 
   return result.rowCount === 1;
