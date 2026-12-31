@@ -28,6 +28,7 @@ import {
   type TripLocationUpdate,
 } from "@/lib/hire/tracking";
 import type { LatLng } from "@/lib/hire/geo";
+import { formatCurrency } from "@/lib/format";
 import {
   stopWatchingPosition,
   watchDriverPosition,
@@ -620,7 +621,7 @@ export default function LiveTripClient({ orderId }: { orderId: number }) {
                       : `${etaMin} min`}
               </p>
               <p className="text-xs text-neutral-400">
-                {remainingKm.toFixed(1)} km left · €{data.trip.totalFare.toFixed(2)}
+                {remainingKm.toFixed(1)} km left · {formatCurrency(data.trip.totalFare, "€", 2)}
               </p>
             </div>
 

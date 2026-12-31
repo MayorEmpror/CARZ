@@ -1,21 +1,29 @@
 "use client";
 
 import { useRouter, usePathname } from "next/navigation";
-import { Car, MessageSquare, Settings, HandCoins, MapPinSearch} from "lucide-react";
+import {
+  Car,
+  MessageSquare,
+  Settings,
+  HandCoins,
+  MapPinSearch,
+  LayoutDashboard,
+  Navigation,
+  Route,
+} from "lucide-react";
 import Sidebar from "@/components/DashboardSideBar";
 import { NavItem } from "@/lib/types";
 
-type Tab = "cars" | "chat" | "settings" | "hire" | "purchase" ;
+type Tab =
+  | "cars"
+  | "chat"
+  | "settings"
+  | "hire"
+  | "purchase"
+  | "dashboard"
+  | "driver"
+  | "trips";
 
-/**
- * The signed-in user, as getCurrentUser() returns it — or null when nobody is
- * signed in, which is a normal state here because the showroom's car listings
- * are public.
- *
- * Previously typed `any`, which is what allowed the null dereference below to
- * typecheck at all. Spelled out so the shell can't be handed a session shape it
- * doesn't expect, and so the `user.role` reads are checked.
- */
 interface ShowroomUser {
   user_id?: number;
   full_name?: string;
@@ -23,13 +31,29 @@ interface ShowroomUser {
   role?: string;
 }
 
-const navItems: NavItem<Tab>[] = [
+const CUSTOMER_NAV_ITEMS: NavItem<Tab>[] = [
   { tab: "cars", label: "Cars", icon: Car },
   { tab: "hire", label: "Hire Driver", icon: MapPinSearch },
+  { tab: "trips", label: "My Trips", icon: Navigation },
   { tab: "chat", label: "My Chat", icon: MessageSquare },
   { tab: "purchase", label: "Purchase Cars", icon: HandCoins },
   { tab: "settings", label: "Settings", icon: Settings },
 ];
+
+const DRIVER_NAV_ITEMS: NavItem<Tab>[] = [
+  { tab: "driver", label: "Driver Hub", icon: Route },
+  { tab: "trips", label: "My Trips", icon: Navigation },
+  { tab: "chat", label: "My Chat", icon: MessageSquare },
+  { tab: "settings", label: "Settings", icon: Settings },
+];
+
+const OWNER_NAV_ITEMS: NavItem<Tab>[] = [
+  { tab: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { tab: "cars", label: "Cars", icon: Car },
+  { tab: "chat", label: "My Chat", icon: MessageSquare },
+  { tab: "settings", label: "Settings", icon: Settings },
+];
+
 export default function ShowroomShell({
   activeTab,
   children,
@@ -41,10 +65,41 @@ export default function ShowroomShell({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  
+  const role = user?.role ?? null;
+
+  const navItems =
+    role === "driver"
+      ? DRIVER_NAV_ITEMS
+      : role === "owner"
+        ? OWNER_NAV_ITEMS
+        : CUSTOMER_NAV_ITEMS;
+
+  const brandName =
+    role === "driver"
+      ? "Driver Panel"
+      : role === "owner"
+        ? "Owner Panel"
+        : "Customer Panel";
+
   function setActiveTab(tab: Tab) {
     if (tab === "chat") {
       router.push("/chat");
+      return;
+    }
+    if (tab === "trips") {
+      router.push("/trips");
+      return;
+    }
+    if (tab === "driver") {
+      router.push("/driver");
+      return;
+    }
+    if (tab === "dashboard") {
+      router.push("/dashboard");
+      return;
+    }
+    if (tab === "settings") {
+      router.push("/settings");
       return;
     }
     router.push(`${pathname}?tab=${tab}`);
@@ -60,15 +115,9 @@ export default function ShowroomShell({
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         navItems={navItems}
-        brandName="Customer Panel"
-        // The showroom is reachable signed-out (the car listings are public), so
-        // `user` can legitimately be null here. These two fields are read
-        // unguarded further down, which 500'd the whole page for any anonymous
-        // visitor — dereferencing null on `user.role`. Defaults keep the sidebar
-        // rendering; the hire tab, which does require a session, is gated
-        // separately by the page's own requireUser() call.
+        brandName={brandName}
         brandSubtitle={
-          user
+          user?.role
             ? String(user.role).charAt(0).toUpperCase() + String(user.role).slice(1)
             : "Guest"
         }

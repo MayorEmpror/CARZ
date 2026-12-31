@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, MapPin, Navigation, Search, X } from "lucide-react";
 import { apiRequest, calculateFare, haversineKm } from "../lib/api";
+import { formatCurrency, formatWholeNumber, getDailyRate } from "../lib/format";
 import { hapticLight, hapticSuccess } from "../lib/native";
 import LeafletMap from "./LeafletMap";
+import SkeletonImage from "./SkeletonImage";
 import type { Car, HireOffer, HireOrder, LatLng } from "../types";
 
 interface HireTabProps {
@@ -225,10 +227,11 @@ export default function HireTab({
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3">
             <div className="flex min-w-0 items-center gap-3">
               {selectedCar.image_url && (
-                <img
+                <SkeletonImage
                   src={selectedCar.image_url}
                   alt={selectedCar.model}
-                  className="h-11 w-16 shrink-0 rounded-lg object-cover"
+                  containerClassName="h-11 w-16 shrink-0 rounded-lg"
+                  className="h-11 w-16 rounded-lg object-cover"
                 />
               )}
               <div className="min-w-0">
@@ -236,7 +239,7 @@ export default function HireTab({
                   {selectedCar.make} {selectedCar.model}
                 </p>
                 <p className="text-[11px] text-emerald-300">
-                  {Math.round(Number(selectedCar.price) / 1000)} €/day attached
+                  {formatWholeNumber(getDailyRate(selectedCar.price))} €/day attached
                 </p>
               </div>
             </div>
@@ -329,7 +332,7 @@ export default function HireTab({
                 Base €{fare.base_fare} + Dist €{fare.distance_charge} + Fee €{fare.service_fee}
               </p>
             </div>
-            <p className="text-lg font-bold text-white">€{fare.total_fare.toFixed(2)}</p>
+            <p className="text-lg font-bold text-white">{formatCurrency(fare.total_fare, "€", 2)}</p>
           </div>
         )}
 

@@ -6,12 +6,27 @@ import { FaGasPump, FaCarSide } from "react-icons/fa";
 
 import type { Car } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { formatCompactPrice, formatWholeNumber, getDailyRate } from "@/lib/format";
+import { SkeletonImage } from "@/components/SkeletonImage";
 
-export default function CarCard({ car, purchaseMode }: { car: Car, purchaseMode:boolean }) {
+export default function CarCard({
+  car,
+  purchaseMode,
+  canRent = true,
+}: {
+  car: Car;
+  purchaseMode: boolean;
+  canRent?: boolean;
+}) {
+  const heroPrice = purchaseMode
+    ? formatWholeNumber(car.price)
+    : formatWholeNumber(getDailyRate(car.price));
+  const totalCompact = formatCompactPrice(car.price, "€");
+
   return (
     <div
       className={cn(
-        "relative block w-full h-[420px] overflow-hidden group text-left border border-white/10 hover:border-white/20 transition-colors rounded-md",
+        "relative block w-full h-[420px] overflow-hidden group text-left border border-white/10 hover:border-white/20 transition-colors rounded-md bg-neutral-900",
       )}
     >
       {/* Card-level link to 3D showroom details */}
@@ -20,17 +35,17 @@ export default function CarCard({ car, purchaseMode }: { car: Car, purchaseMode:
         aria-label={`View ${car.make} ${car.model}`}
         className="absolute inset-0 z-[5]"
       />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <SkeletonImage
         src={car.image_url}
         alt={`${car.make} ${car.model}`}
-        className="absolute inset-0 w-full h-full object-cover"
+        containerClassName="absolute inset-0 h-full w-full"
+        className="h-full w-full object-cover"
       />
 
       {/* Overlay */}
-      <div className="absolute inset-0 bg-black/40 group-hover:bg-black/30 transition-colors" />
+      <div className="pointer-events-none absolute inset-0 bg-black/40 group-hover:bg-black/30 transition-colors" />
 
-      <div className="absolute inset-0 bg-linear-to-t from-[#131318] via-transparent to-[#131318]/70" />
+      <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-[#131318] via-transparent to-[#131318]/70" />
 
       <div className="pointer-events-none relative z-10 flex h-full flex-col justify-between p-5">
         {/* Header */}
@@ -52,14 +67,14 @@ export default function CarCard({ car, purchaseMode }: { car: Car, purchaseMode:
           <div className="flex items-end justify-between gap-3">
             <div className="leading-tight">
               <p className="text-white text-2xl font-bold">
-                {purchaseMode ? Math.round(Number(car.price)) : Math.round(Number(car.price) / 1000)}
+                {heroPrice}
                 <span className="text-neutral-300 text-base font-normal">
                   {" "}
                   {purchaseMode ? "€" : "€/day"}
                 </span>
               </p>
               <p className="text-white/50 text-sm font-medium">
-                {Math.round(Number(car.price) / 1000)}K total
+                {totalCompact} total
               </p>
             </div>
 
@@ -98,14 +113,21 @@ export default function CarCard({ car, purchaseMode }: { car: Car, purchaseMode:
             </div>
           </div>
 
-          <div className="pointer-events-none grid grid-cols-2 gap-2 opacity-0 translate-y-1 transition-all duration-200 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100">
-            <Link
-              href={`/showroom?tab=hire&carId=${car.car_id}`}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-neutral-200"
-            >
-              Rent car
-              <ArrowUpRight size={13} />
-            </Link>
+          <div
+            className={cn(
+              "pointer-events-none grid gap-2 opacity-0 translate-y-1 transition-all duration-200 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100",
+              canRent ? "grid-cols-2" : "grid-cols-1",
+            )}
+          >
+            {canRent && (
+              <Link
+                href={`/showroom?tab=hire&carId=${car.car_id}`}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-neutral-200"
+              >
+                Rent car
+                <ArrowUpRight size={13} />
+              </Link>
+            )}
             <Link
               href={`/showroom/${car.car_id}`}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-neutral-900/80 px-3 py-2 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-neutral-800"

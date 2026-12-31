@@ -7,9 +7,11 @@ import { searchParamsToFilters } from "@/components/filters/carFilters";
 export default async function Cardisplay({
   searchParams,
   purchaseMode,
+  canRent = true,
 }: {
-    searchParams: Promise<{ [key: string]: string | undefined }>;
-  purchaseMode: boolean
+  searchParams: Promise<{ [key: string]: string | undefined }>;
+  purchaseMode: boolean;
+  canRent?: boolean;
 }) {
   const sp = await searchParams;
   const filters = searchParamsToFilters(sp);
@@ -24,7 +26,7 @@ export default async function Cardisplay({
       {/* Scrollable car grid column */}
       <div className="flex-1 min-w-0 h-full overflow-y-auto">
         <CarGridHeader count={cars.length} />
-        <CarGrid cars={cars} purchaseMode={purchaseMode} />
+        <CarGrid cars={cars} purchaseMode={purchaseMode} canRent={canRent} />
       </div>
     </div>
   );

@@ -876,7 +876,14 @@ export default function Services({ customerId, carId, carLabel, initialTab = 're
                             <FieldLabel>Total</FieldLabel>
                             <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-black/20 px-3 py-2">
                               <span className="text-[13px] text-[#6B6B6B]">$</span>
-                              <span className="text-[13px] font-semibold text-[#F5F5F5]">{totalAmount}</span>
+                              <span className="text-[13px] font-semibold text-[#F5F5F5]">
+                                {Number.isFinite(Number(totalAmount))
+                                  ? Number(totalAmount).toLocaleString("en-US", {
+                                      minimumFractionDigits: 2,
+                                      maximumFractionDigits: 2,
+                                    })
+                                  : totalAmount}
+                              </span>
                             </div>
                           </div>
                         </div>

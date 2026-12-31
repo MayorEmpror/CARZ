@@ -6,6 +6,8 @@ import dynamic from 'next/dynamic';
 import type { Map as LeafletMap } from 'leaflet';
 import type { RouteInfo, SearchPoint } from '../[id]/services/Maps';
 import HirePanel from '../[id]/services/HirePanel';
+import { formatWholeNumber, getDailyRate } from '@/lib/format';
+import { SkeletonImage } from '@/components/SkeletonImage';
 
 /**
  * ─────────────────────────────────────────────────────────────────────────
@@ -149,11 +151,11 @@ const clearDropoff = useCallback(() => {
             <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
               <div className="flex min-w-0 items-center gap-3">
                 {selectedCar.image_url && (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
+                  <SkeletonImage
                     src={selectedCar.image_url}
                     alt={`${selectedCar.make} ${selectedCar.model}`}
-                    className="h-11 w-16 shrink-0 rounded-lg object-cover"
+                    containerClassName="h-11 w-16 shrink-0 rounded-lg"
+                    className="h-11 w-16 rounded-lg object-cover"
                   />
                 )}
                 <div className="min-w-0">
@@ -161,7 +163,7 @@ const clearDropoff = useCallback(() => {
                     {selectedCar.make} {selectedCar.model}
                   </p>
                   <p className="text-xs text-neutral-400">
-                    {Math.round(selectedCar.price / 1000)} €/day
+                    {formatWholeNumber(getDailyRate(selectedCar.price))} €/day
                   </p>
                 </div>
               </div>

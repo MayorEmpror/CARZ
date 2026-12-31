@@ -31,6 +31,16 @@ import type { AppUser, Car as CarType, TripNotification } from "./types";
 
 type Tab = "fleet" | "hire" | "trips" | "driver" | "profile";
 
+function getTabsForRole(role: string): Tab[] {
+  if (role === "driver") return ["driver", "trips", "profile"];
+  if (role === "owner") return ["fleet", "profile"];
+  return ["fleet", "hire", "trips", "profile"];
+}
+
+function defaultTabForRole(role: string): Tab {
+  return role === "driver" ? "driver" : "fleet";
+}
+
 export default function App() {
   const [booting, setBooting] = useState(true);
   const [serverUrl, setServerUrl] = useState(DEFAULT_SERVER_URL);
@@ -71,10 +81,16 @@ export default function App() {
         setServerUrl(url);
         if (token) {
           setSessionId(token);
-          if (cachedUser) setUser(cachedUser);
+          if (cachedUser) {
+            setUser(cachedUser);
+            setTab(defaultTabForRole(cachedUser.role));
+          }
           try {
             const me = await apiRequest<{ user: AppUser }>(url, "/api/auth/me", { token });
             setUser(me.user);
+            setTab((prev) =>
+              getTabsForRole(me.user.role).includes(prev) ? prev : defaultTabForRole(me.user.role),
+            );
             await setStoredUser(me.user);
           } catch (err) {
             if (err && typeof err === "object" && "status" in err && (err as { status: number }).status === 401) {
@@ -300,13 +316,17 @@ export default function App() {
     );
   }
 
-  const navItems: { id: Tab; label: string; icon: typeof Car; badge?: number }[] = [
+  const allowedTabs = getTabsForRole(user.role);
+  const effectiveTab: Tab = allowedTabs.includes(tab) ? tab : defaultTabForRole(user.role);
+
+  const allNavItems: { id: Tab; label: string; icon: typeof Car; badge?: number }[] = [
     { id: "fleet", label: "Fleet", icon: Car },
     { id: "hire", label: "Hire", icon: MapPin },
     { id: "trips", label: "Trips", icon: Navigation },
     { id: "driver", label: "Driver", icon: Route },
     { id: "profile", label: "Alerts", icon: Bell, badge: unreadCount },
   ];
+  const navItems = allNavItems.filter((item) => allowedTabs.includes(item.id));
 
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-[#09090b]">
@@ -356,17 +376,18 @@ export default function App() {
             }}
             onTestAlert={(id) => handleTestAlert(id)}
           />
-        ) : tab === "fleet" ? (
+        ) : effectiveTab === "fleet" ? (
           <FleetTab
             serverUrl={serverUrl}
             sessionId={sessionId}
+            canHire={user.role === "customer"}
             onHireCar={(car) => {
               setSelectedCar(car);
               setTab("hire");
             }}
             onRentalCreated={() => setTripsRefreshTick((t) => t + 1)}
           />
-        ) : tab === "hire" ? (
+        ) : effectiveTab === "hire" ? (
           <HireTab
             serverUrl={serverUrl}
             sessionId={sessionId}
@@ -374,16 +395,17 @@ export default function App() {
             onClearCar={() => setSelectedCar(null)}
             onOpenTrip={(id) => setActiveTripId(id)}
           />
-        ) : tab === "trips" ? (
+        ) : effectiveTab === "trips" ? (
           <TripsTab
             serverUrl={serverUrl}
             sessionId={sessionId}
+            userRole={user.role}
             refreshTick={tripsRefreshTick}
             onOpenTrip={(id) => setActiveTripId(id)}
             onGoHire={() => setTab("hire")}
             onGoFleet={() => setTab("fleet")}
           />
-        ) : tab === "driver" ? (
+        ) : effectiveTab === "driver" ? (
           <DriverTab
             serverUrl={serverUrl}
             sessionId={sessionId}
@@ -406,6 +428,7 @@ export default function App() {
             onRoleSwitched={async (newTok, newUser) => {
               setSessionId(newTok);
               setUser(newUser);
+              setTab(defaultTabForRole(newUser.role));
               await setStoredSessionId(newTok);
               await setStoredUser(newUser);
             }}
@@ -421,7 +444,7 @@ export default function App() {
           style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
         >
           {navItems.map(({ id, label, icon: Icon, badge }) => {
-            const active = tab === id;
+            const active = effectiveTab === id;
             return (
               <button
                 key={id}

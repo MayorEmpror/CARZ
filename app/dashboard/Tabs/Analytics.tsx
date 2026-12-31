@@ -2,6 +2,7 @@
 "use client"
 
 import { useMemo } from "react"
+import { formatCompactPrice, formatCurrency } from "@/lib/format"
 import {
   BarChart, Bar, PieChart, Pie, Cell, LineChart, Line,
   ScatterChart, Scatter, XAxis, YAxis, CartesianGrid,
@@ -96,7 +97,7 @@ export default function AnalyticsTab({ cars }: { cars: Car[] }) {
       const lo = minPrice + i * bucketSize
       const hi = lo + bucketSize
       const count = prices.filter((p) => p >= lo && p < hi).length
-      return { range: `${(lo / 1e6).toFixed(1)}M`, count }
+      return { range: `${formatCompactPrice(lo, "€")}`, count }
     })
 
     const topRated = [...cars]
@@ -113,11 +114,11 @@ export default function AnalyticsTab({ cars }: { cars: Car[] }) {
     }
   }, [cars])
 
-  const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 })
+  const fmt = (n: number) => formatCurrency(n, "€")
 
   const cardStats = [
-    { label: "Total Listings", value: fmt(stats.total) },
-    { label: "Avg. Price", value: fmt(stats.avgPrice) },
+    { label: "Total Listings", value: Math.round(stats.total).toLocaleString("en-US") },
+    { label: "Avg. Price", value: formatCompactPrice(stats.avgPrice, "€") },
     { label: "Price Range", value: `${fmt(stats.minPrice)} – ${fmt(stats.maxPrice)}` },
     { label: "Avg. Rating", value: stats.avgRating.toFixed(2) },
     { label: "Total Reviews", value: fmt(stats.totalReviews) },

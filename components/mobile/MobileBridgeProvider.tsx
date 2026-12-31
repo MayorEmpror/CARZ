@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Bell, WifiOff, X } from "lucide-react";
 import { App as CapApp } from "@capacitor/app";
 import { Network } from "@capacitor/network";
@@ -34,6 +34,8 @@ interface MobileNotificationContextValue {
   unreadCount: number;
   permission: NotificationPermissionState;
   authenticated: boolean;
+  userRole: string | null;
+  roleLoaded: boolean;
   refresh: () => Promise<void>;
   enableNotifications: () => Promise<NotificationPermissionState>;
   markRead: (id: number) => Promise<void>;
@@ -46,6 +48,8 @@ const MobileNotificationContext = createContext<MobileNotificationContextValue>(
   unreadCount: 0,
   permission: "prompt",
   authenticated: false,
+  userRole: null,
+  roleLoaded: false,
   refresh: async () => {},
   enableNotifications: async () => "unsupported",
   markRead: async () => {},
@@ -59,10 +63,13 @@ export function useMobileNotifications() {
 
 export function MobileBridgeProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [notifications, setNotifications] = useState<TripNotificationRecord[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [permission, setPermission] = useState<NotificationPermissionState>("prompt");
   const [authenticated, setAuthenticated] = useState(false);
+  const [userRole, setUserRole] = useState<string | null>(null);
+  const [roleLoaded, setRoleLoaded] = useState(false);
   const [offline, setOffline] = useState(false);
   const [toast, setToast] = useState<TripNotificationRecord | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -217,6 +224,32 @@ export function MobileBridgeProvider({ children }: { children: React.ReactNode }
     };
   }, [router]);
 
+  // Keep signed-in role fresh across login, logout, and role switches.
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { credentials: "include" })
+      .then(async (res) => {
+        if (!active) return;
+        if (!res.ok) {
+          setUserRole(null);
+          setAuthenticated(false);
+          return;
+        }
+        const json = (await res.json()) as { user?: { role?: string } };
+        setUserRole(json.user?.role ?? null);
+        setAuthenticated(Boolean(json.user));
+      })
+      .catch(() => {
+        // Keep last known role on transient network issues.
+      })
+      .finally(() => {
+        if (active) setRoleLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+
   // Load initial notifications and subscribe to real-time Socket.IO alerts when signed in.
   useEffect(() => {
     let active = true;
@@ -264,6 +297,8 @@ export function MobileBridgeProvider({ children }: { children: React.ReactNode }
         unreadCount,
         permission,
         authenticated,
+        userRole,
+        roleLoaded,
         refresh,
         enableNotifications,
         markRead,

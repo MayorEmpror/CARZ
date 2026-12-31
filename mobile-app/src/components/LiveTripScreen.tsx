@@ -18,6 +18,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { apiRequest, buildSimulatedRoute, formatElapsed } from "../lib/api";
+import { formatCurrency } from "../lib/format";
 import { getOrConnectSocket } from "../lib/socket";
 import {
   clearPositionWatch,
@@ -463,7 +464,7 @@ export default function LiveTripScreen({
                 {phase === "completed" ? "Arrived" : phase === "cancelled" ? "Cancelled" : `${etaMin} min`}
               </p>
               <p className="text-[11px] text-neutral-400">
-                {remainingKm.toFixed(1)} km left · €{data.trip.totalFare.toFixed(2)}
+                {remainingKm.toFixed(1)} km left · {formatCurrency(data.trip.totalFare, "€", 2)}
               </p>
             </div>
             {contactName && (

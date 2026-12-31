@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { formatCompactPrice } from "@/lib/format";
 
 type Props = {
   min: number;
@@ -86,11 +87,11 @@ export default function PriceRangeSlider({ min, max, value, onChange }: Props) {
       <div className="mt-5 flex items-center gap-2 text-xs">
         <div className="flex-1 rounded-lg bg-neutral-800 px-2.5 py-1.5">
           <div className="text-[10px] uppercase text-neutral-500">From</div>
-          <div className="font-medium text-white">${range[0].toFixed(2)}</div>
+          <div className="font-medium text-white">{formatCompactPrice(range[0], "€")}</div>
         </div>
         <div className="flex-1 rounded-lg bg-neutral-800 px-2.5 py-1.5">
           <div className="text-[10px] uppercase text-neutral-500">To</div>
-          <div className="font-medium text-white">${range[1].toFixed(2)}</div>
+          <div className="font-medium text-white">{formatCompactPrice(range[1], "€")}</div>
         </div>
       </div>
 

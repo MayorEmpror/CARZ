@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { carDetails } from "@/lib/api/car";
+import { formatCurrency } from "@/lib/format";
+import { SkeletonImage } from "@/components/SkeletonImage";
 import BackButton from "./Back";
 
 export default async function Purchase({
@@ -66,9 +68,10 @@ export default async function Purchase({
         {/* Left: image + specs */}
         <div className="space-y-6">
           <div className="rounded-2xl overflow-hidden border border-white/10 bg-white/5">
-            <img
+            <SkeletonImage
               src={image_url}
               alt={`${make} ${model}`}
+              containerClassName="w-full h-80"
               className="w-full h-80 object-cover"
             />
           </div>
@@ -101,25 +104,25 @@ export default async function Purchase({
           <div className="p-6 rounded-2xl bg-white/5 border border-white/10">
             <p className="text-sm text-neutral-400">Price</p>
             <p className="text-4xl font-semibold mt-1">
-              ${price.toLocaleString()}
+              {formatCurrency(numericPrice, "€")}
             </p>
 
             <div className="mt-6 space-y-3">
               <div className="flex justify-between text-sm">
                 <span className="text-neutral-400">Down Payment (15%)</span>
-                <span>${downPayment.toLocaleString()}</span>
+                <span>{formatCurrency(downPayment, "€")}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-neutral-400">Amount Financed</span>
-                <span>${financedAmount.toLocaleString()}</span>
+                <span>{formatCurrency(financedAmount, "€")}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-neutral-400">36-mo Plan</span>
-                <span>${monthly36.toLocaleString()}/mo</span>
+                <span>{formatCurrency(monthly36, "€")}/mo</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-neutral-400">60-mo Plan</span>
-                <span>${monthly60.toLocaleString()}/mo</span>
+                <span>{formatCurrency(monthly60, "€")}/mo</span>
               </div>
             </div>
 
@@ -161,7 +164,7 @@ export default async function Purchase({
                     <input type="checkbox" className="accent-white" />
                     {a.label}
                   </span>
-                  <span className="text-neutral-100">${a.price}</span>
+                  <span className="text-neutral-100">{formatCurrency(a.price, "€")}</span>
                 </label>
               ))}
             </div>

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Topnav from "./Components/Topnav";
 import Cardisplay from "./Components/Cardisplay";
 import HireDriverPage from "./Components/HireDriverPage";
@@ -22,6 +23,12 @@ export default async function ShowroomPage({
   const sp = await searchParams;
   const activeTab: Tab = (sp.tab as Tab) ?? "cars";
   const user = await getCurrentUser();
+
+  // Keep customer-only showroom tabs scoped to customers/guests.
+  if (user && (activeTab === "hire" || activeTab === "purchase")) {
+    if (user.role === "driver") redirect("/driver");
+    if (user.role === "owner") redirect("/dashboard");
+  }
 
   // The hire flow is authenticated: it publishes orders on the signed-in user's
   // behalf and lists their requests. requireUser() (not getCurrentUser()) so an
@@ -71,7 +78,11 @@ export default async function ShowroomPage({
         <>
           <Topnav />
           {(activeTab === "cars" || activeTab == "purchase") ? (
-            <Cardisplay searchParams={searchParams} purchaseMode={activeTab == "purchase"} />
+            <Cardisplay
+              searchParams={searchParams}
+              purchaseMode={activeTab == "purchase"}
+              canRent={user?.role !== "driver" && user?.role !== "owner"}
+            />
           ) : ""}
         </>
       )}

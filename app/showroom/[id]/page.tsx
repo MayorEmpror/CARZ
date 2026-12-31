@@ -5,6 +5,7 @@ import { Link } from "next-transition-router";
 import CarNav from "./Carnav"
 import CarHeader from "./CarHeader";
 import ContactOwnerButton from "../Components/Contactownerbutton";
+import { formatCurrency } from "@/lib/format";
 // ---------- helpers ----------
 
 function computeScore(car: {
@@ -129,7 +130,7 @@ export default async function CarDetails({
         </h1>
         <p className="text-neutral-400 mt-2">{label.text} Edition</p>
         <p className="text-4xl font-semibold text-white mt-4">
-          ${Number(price).toLocaleString()}
+          {formatCurrency(price, "€")}
         </p>
         <ContactOwnerButton
           carId={Number(id)}

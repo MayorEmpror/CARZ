@@ -14,6 +14,8 @@ import { useCarEditor } from "../hooks/use-car-editor";
 import { StatusBadge } from "./statusbadge";
 import { CarEditForm } from "./careditform";
 import { cn } from "@/lib/utils";
+import { formatCompactPrice, formatWholeNumber, getDailyRate } from "@/lib/format";
+import { SkeletonImage } from "@/components/SkeletonImage";
 
 export function CarCard({
   car,
@@ -41,11 +43,11 @@ export function CarCard({
           editor.isOpen && "invisible pointer-events-none",
         )}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <SkeletonImage
           src={car.image_url}
           alt={`${car.make} ${car.model}`}
-          className="absolute inset-0 w-full h-full object-cover bg-center"
+          containerClassName="absolute inset-0 h-full w-full"
+          className="h-full w-full object-cover bg-center"
         />
 
         {/* Overlay */}
@@ -76,14 +78,14 @@ export function CarCard({
             <div className="flex items-end justify-between gap-3">
               <div className="leading-tight">
                 <p className="text-white text-2xl font-bold">
-                  {Math.round(Number(car.price) / 1000)}
+                  {formatWholeNumber(getDailyRate(car.price))}
                   <span className="text-neutral-300 text-base font-normal">
                     {" "}
                     €/day
                   </span>
                 </p>
                 <p className="text-white/50 text-sm font-medium">
-                  {Math.round(Number(car.price) / 1000)}K total
+                  {formatCompactPrice(car.price, "€")} total
                 </p>
               </div>
 

@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Car, Navigation, RefreshCw, Star } from "lucide-react";
 import { apiRequest } from "../lib/api";
+import { formatCurrency } from "../lib/format";
 import { hapticLight } from "../lib/native";
 import type { RentalSummary, TripSummary } from "../types";
 
 interface TripsTabProps {
   serverUrl: string;
   sessionId: string;
+  userRole?: string;
   refreshTick: number;
   onOpenTrip: (orderId: number) => void;
   onGoHire: () => void;
@@ -27,11 +29,13 @@ const BADGES: Record<string, string> = {
 export default function TripsTab({
   serverUrl,
   sessionId,
+  userRole = "customer",
   refreshTick,
   onOpenTrip,
   onGoHire,
   onGoFleet,
 }: TripsTabProps) {
+  const isDriver = userRole === "driver";
   const [sub, setSub] = useState<"trips" | "rentals">("trips");
   const [trips, setTrips] = useState<TripSummary[]>([]);
   const [rentals, setRentals] = useState<RentalSummary[]>([]);
@@ -84,28 +88,30 @@ export default function TripsTab({
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 rounded-xl bg-neutral-900 p-1">
-          <button
-            type="button"
-            onClick={() => setSub("trips")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold ${
-              sub === "trips" ? "bg-white text-black" : "text-neutral-400"
-            }`}
-          >
-            <Navigation size={13} />
-            Trips ({trips.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSub("rentals")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold ${
-              sub === "rentals" ? "bg-white text-black" : "text-neutral-400"
-            }`}
-          >
-            <Car size={13} />
-            Rentals ({rentals.length})
-          </button>
-        </div>
+        {!isDriver && (
+          <div className="mt-3 grid grid-cols-2 rounded-xl bg-neutral-900 p-1">
+            <button
+              type="button"
+              onClick={() => setSub("trips")}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold ${
+                sub === "trips" ? "bg-white text-black" : "text-neutral-400"
+              }`}
+            >
+              <Navigation size={13} />
+              Trips ({trips.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSub("rentals")}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold ${
+                sub === "rentals" ? "bg-white text-black" : "text-neutral-400"
+              }`}
+            >
+              <Car size={13} />
+              Rentals ({rentals.length})
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 pb-24 pt-4">
@@ -115,18 +121,20 @@ export default function TripsTab({
           </p>
         )}
 
-        {sub === "trips" ? (
+        {isDriver || sub === "trips" ? (
           trips.length === 0 && !loading ? (
             <div className="rounded-2xl border border-white/10 bg-neutral-900/50 p-8 text-center">
               <p className="text-sm text-neutral-400">No trips yet.</p>
-              <button
-                type="button"
-                onClick={onGoHire}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-5 py-2 text-xs font-bold text-black"
-              >
-                Hire a driver
-                <ArrowRight size={13} />
-              </button>
+              {!isDriver && (
+                <button
+                  type="button"
+                  onClick={onGoHire}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-5 py-2 text-xs font-bold text-black"
+                >
+                  Hire a driver
+                  <ArrowRight size={13} />
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -168,7 +176,7 @@ export default function TripsTab({
                       )}
                     </div>
                     <p className="shrink-0 text-sm font-bold text-white">
-                      €{t.totalFare.toFixed(2)}
+                      {formatCurrency(t.totalFare, "€", 2)}
                     </p>
                   </div>
 
@@ -230,7 +238,7 @@ export default function TripsTab({
                       {r.make} {r.model}
                     </p>
                     <span className="shrink-0 text-xs font-semibold text-white">
-                      €{r.totalAmount.toFixed(0)}
+                      {formatCurrency(r.totalAmount, "€")}
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11px] text-neutral-400">

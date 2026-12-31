@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -13,18 +14,67 @@ import {
   LogOut,
 } from "lucide-react";
 
-const NAV_ITEMS = [
+type NavDef = {
+  label: string;
+  href: string;
+  icon: typeof Home;
+};
+
+const CUSTOMER_ITEMS: NavDef[] = [
   { label: "Home", href: "/", icon: Home },
   { label: "Vehicles", href: "/showroom", icon: Car },
   { label: "My Trips", href: "/trips", icon: Navigation },
   { label: "Chat", href: "/chat", icon: MessageSquare },
-  { label: "Driver Hub", href: "/driver", icon: Route },
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
 ];
 
-export default function Sidebar() {
+const DRIVER_ITEMS: NavDef[] = [
+  { label: "Home", href: "/", icon: Home },
+  { label: "Driver Hub", href: "/driver", icon: Route },
+  { label: "My Trips", href: "/trips", icon: Navigation },
+  { label: "Chat", href: "/chat", icon: MessageSquare },
+];
+
+const OWNER_ITEMS: NavDef[] = [
+  { label: "Home", href: "/", icon: Home },
+  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Vehicles", href: "/showroom", icon: Car },
+  { label: "Chat", href: "/chat", icon: MessageSquare },
+];
+
+const GUEST_ITEMS: NavDef[] = [
+  { label: "Home", href: "/", icon: Home },
+  { label: "Vehicles", href: "/showroom", icon: Car },
+];
+
+function getNavItemsForRole(role: string | null | undefined): NavDef[] {
+  if (role === "driver") return DRIVER_ITEMS;
+  if (role === "owner") return OWNER_ITEMS;
+  if (role === "customer") return CUSTOMER_ITEMS;
+  return GUEST_ITEMS;
+}
+
+export default function Sidebar({ role }: { role?: string | null }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [resolvedRole, setResolvedRole] = useState<string | null>(role ?? null);
+
+  useEffect(() => {
+    if (role !== undefined) {
+      setResolvedRole(role);
+      return;
+    }
+    let active = true;
+    fetch("/api/auth/me", { credentials: "include" })
+      .then(async (res) => {
+        if (!active || !res.ok) return;
+        const json = (await res.json()) as { user?: { role?: string } };
+        setResolvedRole(json.user?.role ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [role]);
 
   async function handleLogout() {
     const response = await fetch("/api/auth/logout", { method: "POST" });
@@ -36,10 +86,12 @@ export default function Sidebar() {
     }
   }
 
+  const navItems = getNavItemsForRole(resolvedRole);
+
   return (
     <aside className="flex h-full w-48 shrink-0 flex-col justify-between border-r border-white/10 bg-[#131318] py-4">
       <nav className="flex flex-col gap-0.5 px-3">
-        {NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+        {navItems.map(({ label, href, icon: Icon }) => {
           const isActive =
             href === "/"
               ? pathname === "/"

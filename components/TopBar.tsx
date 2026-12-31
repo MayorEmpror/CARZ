@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { SessionUser } from "@/lib/IAM/session";
-import { Crown, MapPin, Building2, Navigation } from "lucide-react";
+import { Crown, MapPin, Building2, Navigation, LayoutDashboard, Route } from "lucide-react";
 import { NotificationBell } from "@/components/mobile/NotificationBell";
 
 interface Data {
@@ -88,15 +88,36 @@ export default function TopBar({ user }: Data) {
 
       <div className="flex items-center gap-3">
         <NotificationBell />
-        <Link
-          href="/trips"
-          className="flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-800"
-        >
-          <Navigation className="h-3.5 w-3.5 text-emerald-400" />
-          My Trips
-        </Link>
+        {user.role === "owner" ? (
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-800"
+          >
+            <LayoutDashboard className="h-3.5 w-3.5 text-emerald-400" />
+            Dashboard
+          </Link>
+        ) : (
+          <>
+            {user.role === "driver" && (
+              <Link
+                href="/driver"
+                className="flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-800"
+              >
+                <Route className="h-3.5 w-3.5 text-emerald-400" />
+                Driver Hub
+              </Link>
+            )}
+            <Link
+              href="/trips"
+              className="flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-800"
+            >
+              <Navigation className="h-3.5 w-3.5 text-emerald-400" />
+              My Trips
+            </Link>
+          </>
+        )}
 
-        {hasOwnerAccount && (
+        {hasOwnerAccount && user.role !== "owner" && (
           <button
             onClick={handleSwitchToOwner}
             disabled={switching}

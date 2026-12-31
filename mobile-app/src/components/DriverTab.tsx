@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Navigation, RefreshCw, X } from "lucide-react";
 import { apiRequest } from "../lib/api";
+import { formatCurrency } from "../lib/format";
 import { hapticLight, hapticSuccess } from "../lib/native";
 import type { DriverInboxItem } from "../types";
 
@@ -103,7 +104,7 @@ export default function DriverTab({ serverUrl, sessionId, onOpenTrip }: DriverTa
                 <p className="text-[11px] text-neutral-400">{item.customer_name}</p>
               </div>
               <p className="text-sm font-bold text-white">
-                €{Number(item.total_fare).toFixed(2)}
+                {formatCurrency(item.total_fare, "€", 2)}
               </p>
             </div>
 

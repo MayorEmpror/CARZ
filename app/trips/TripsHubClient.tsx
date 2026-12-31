@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Car, Navigation, Star } from "lucide-react";
 import type { TripPhase } from "@/lib/notifications/types";
+import { formatCurrency } from "@/lib/format";
 
 export interface TripHubOrder {
   orderId: number;
@@ -158,7 +159,7 @@ export default function TripsHubClient({
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <p className="text-base font-semibold">€{trip.totalFare.toFixed(2)}</p>
+                      <p className="text-base font-semibold">{formatCurrency(trip.totalFare, "€", 2)}</p>
                       <p className="text-xs text-neutral-400">
                         {trip.distanceKm.toFixed(1)} km · {trip.durationMin} min
                       </p>
@@ -237,7 +238,7 @@ export default function TripsHubClient({
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="text-base font-semibold">€{rental.totalAmount.toFixed(2)}</p>
+                    <p className="text-base font-semibold">{formatCurrency(rental.totalAmount, "€", 2)}</p>
                     <p className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
                       {needsPayment ? "Pay now" : "View car"}
                       <ArrowRight size={13} />
