@@ -62,13 +62,18 @@ export async function hapticWarning(): Promise<void> {
   await Haptics.notification({ type: NotificationType.Warning }).catch(() => {});
 }
 
+const ENABLE_FCM = import.meta.env.VITE_ENABLE_FCM === "true";
+
 export async function requestAlertsPermission(
   onPushToken?: (token: string, platform: "ios" | "android") => void,
 ): Promise<"granted" | "denied" | "prompt"> {
   if (isNative()) {
     const local = await LocalNotifications.requestPermissions();
     const platform = getPlatform();
-    if (platform === "ios" || platform === "android") {
+    // Only invoke Firebase PushNotifications.register() when FCM is explicitly configured;
+    // calling it on Android without google-services.json throws an uncaught native
+    // IllegalStateException on Capacitor's plugin thread and crashes the app.
+    if (ENABLE_FCM && (platform === "ios" || platform === "android")) {
       try {
         const pushPerm = await PushNotifications.requestPermissions();
         if (pushPerm.receive === "granted") {
@@ -114,9 +119,9 @@ export async function showLocalTripAlert(params: {
             title: params.title,
             body: params.body,
             channelId: TRIP_CHANNEL_ID,
-            schedule: { at: new Date(Date.now() + 80) },
+            isExactNotification: false,
             extra: { orderId: params.orderId ?? null },
-            smallIcon: "ic_stat_icon_config_sample",
+            smallIcon: "ic_stat_autolink",
             sound: "default",
           },
         ],

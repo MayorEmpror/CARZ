@@ -318,7 +318,13 @@ export default function AuthScreen({
             className="mx-auto flex items-center gap-1.5 text-[11px] text-neutral-500 hover:text-neutral-300"
           >
             <Server size={12} />
-            Backend: {new URL(serverUrl).host}
+            Backend: {(() => {
+              try {
+                return new URL(serverUrl).host;
+              } catch {
+                return serverUrl;
+              }
+            })()}
           </button>
 
           {showServer && (

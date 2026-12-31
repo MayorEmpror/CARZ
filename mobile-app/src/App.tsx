@@ -62,48 +62,53 @@ export default function App() {
     let backHandle: { remove: () => Promise<void> } | null = null;
 
     (async () => {
-      const [url, token, cachedUser] = await Promise.all([
-        getStoredServerUrl(),
-        getStoredSessionId(),
-        getStoredUser(),
-      ]);
-      setServerUrl(url);
-      if (token) {
-        setSessionId(token);
-        if (cachedUser) setUser(cachedUser);
-        try {
-          const me = await apiRequest<{ user: AppUser }>(url, "/api/auth/me", { token });
-          setUser(me.user);
-          await setStoredUser(me.user);
-        } catch (err) {
-          if (err && typeof err === "object" && "status" in err && (err as { status: number }).status === 401) {
-            setSessionId(null);
-            setUser(null);
-            await setStoredSessionId(null);
-            await setStoredUser(null);
+      try {
+        const [url, token, cachedUser] = await Promise.all([
+          getStoredServerUrl(),
+          getStoredSessionId(),
+          getStoredUser(),
+        ]);
+        setServerUrl(url);
+        if (token) {
+          setSessionId(token);
+          if (cachedUser) setUser(cachedUser);
+          try {
+            const me = await apiRequest<{ user: AppUser }>(url, "/api/auth/me", { token });
+            setUser(me.user);
+            await setStoredUser(me.user);
+          } catch (err) {
+            if (err && typeof err === "object" && "status" in err && (err as { status: number }).status === 401) {
+              setSessionId(null);
+              setUser(null);
+              await setStoredSessionId(null);
+              await setStoredUser(null);
+            }
           }
         }
+      } finally {
+        setBooting(false);
       }
-      setBooting(false);
     })();
 
     void Network.getStatus()
       .then((s) => setOffline(!s.connected))
       .catch(() => {});
-    void Network.addListener("networkStatusChange", (s) => setOffline(!s.connected)).then(
-      (h) => {
+    void Network.addListener("networkStatusChange", (s) => setOffline(!s.connected))
+      .then((h) => {
         netHandle = h;
-      },
-    );
+      })
+      .catch(() => {});
     void CapApp.addListener("backButton", () => {
       setActiveTripId((curr) => {
         if (curr != null) return null;
         void CapApp.minimizeApp();
         return null;
       });
-    }).then((h) => {
-      backHandle = h;
-    });
+    })
+      .then((h) => {
+        backHandle = h;
+      })
+      .catch(() => {});
 
     return () => {
       if (netHandle) void netHandle.remove();

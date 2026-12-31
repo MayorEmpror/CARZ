@@ -43,6 +43,8 @@ export async function getNotificationPermissionState(): Promise<NotificationPerm
   return "prompt";
 }
 
+const ENABLE_FCM = process.env.NEXT_PUBLIC_ENABLE_FCM === "true";
+
 export async function requestNotificationPermissions(): Promise<NotificationPermissionState> {
   if (typeof window === "undefined") return "unsupported";
 
@@ -50,14 +52,17 @@ export async function requestNotificationPermissions(): Promise<NotificationPerm
     await ensureTripNotificationChannel();
     const localRes = await LocalNotifications.requestPermissions();
 
-    // Also attempt remote push registration (safe no-op if APNs/FCM isn't set up yet).
-    try {
-      const pushPerms = await PushNotifications.requestPermissions();
-      if (pushPerms.receive === "granted") {
-        await PushNotifications.register();
+    // Only register FCM/APNs when explicitly enabled; calling PushNotifications.register()
+    // on Android without google-services.json crashes the native plugin thread.
+    if (ENABLE_FCM) {
+      try {
+        const pushPerms = await PushNotifications.requestPermissions();
+        if (pushPerms.receive === "granted") {
+          await PushNotifications.register();
+        }
+      } catch {
+        // Remote push requires native APNs/FCM config; local notifications still work immediately.
       }
-    } catch {
-      // Remote push requires native APNs/FCM config; local notifications still work immediately.
     }
 
     return localRes.display as NotificationPermissionState;
@@ -92,7 +97,7 @@ export async function setupNotificationListeners(
   );
 
   let cleanupPush: (() => void) | null = null;
-  if (!pushListenersBound) {
+  if (ENABLE_FCM && !pushListenersBound) {
     pushListenersBound = true;
     try {
       const regHandle = await PushNotifications.addListener("registration", async (token) => {
@@ -164,9 +169,9 @@ export async function showNativeOrBrowserNotification(params: {
             title: params.title,
             body: params.body,
             channelId: TRIP_NOTIFICATION_CHANNEL_ID,
-            schedule: { at: new Date(Date.now() + 100) },
+            isExactNotification: false,
             extra: { route: params.route },
-            smallIcon: "ic_stat_icon_config_sample",
+            smallIcon: "ic_stat_autolink",
             sound: "default",
           },
         ],
