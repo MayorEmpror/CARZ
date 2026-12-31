@@ -1,3 +1,5 @@
+import type { CarZone, DamageType } from "@/lib/vision/car-zones";
+
 export type IssueSeverity = "minor" | "moderate" | "severe";
 
 export type SpecialistAnalyst = {
@@ -16,6 +18,15 @@ export type SpecialistIssue = {
    * than at a fixed scene coordinate.
    */
   position: [number, number, number];
+  /** Optional metadata populated by vision damage detection. */
+  zone?: CarZone;
+  damageType?: DamageType;
+  confidence?: number;
+  isNew?: boolean;
+  photoSource?: "pickup" | "return" | "comparison";
+  estimatedRepair?: string;
+  status?: "pending" | "confirmed" | "dismissed";
+  source?: "ai_damage" | "backup" | "manual";
 };
 
 const ISSUE_LIBRARY = [

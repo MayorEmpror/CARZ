@@ -407,7 +407,8 @@ export type AddCarFormState = {
   body_type: string;
   fuel_type: string;
   transmission: string;
-  
+  color?: string;
+  description?: string;
 };
 
 export interface CustomRes {
@@ -418,7 +419,7 @@ export interface CustomRes {
 
 
 export interface AddCarFormData extends AddCarFormState{
-   url: URL,
+   url: URL | string,
   
 
 }

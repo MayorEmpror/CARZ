@@ -13,7 +13,11 @@ const CarHeader = ({ id, model_path, mode }: { id: string, model_path: string, m
   const analysis = useSpecialistAnalysisOptional()
   return (
     <CarVisualizerState.Provider value={carVisualizerState}>
-      <CarModelViewer modelUrl={model_path} issues={analysis?.issues ?? []} />
+      <CarModelViewer
+        modelUrl={model_path}
+        issues={analysis?.issues ?? []}
+        activeIssueId={analysis?.activeIssueId}
+      />
 
       {/* Top nav */}
       <div className="sticky">

@@ -68,6 +68,7 @@ export async function Addcars(data: AddCarFormData): Promise<CustomRes> {
           fuel_type: data.fuel_type,
           transmission: data.transmission,
           image_url: data.url,
+          description: data.description?.trim() || null,
         }),
       });
       const body = await res.json();

@@ -18,19 +18,38 @@ import {
 import { ANALYSIS_DELAY_MS, type AnalysisPlan } from "@/lib/specialist/analysis-plan";
 import { SPECIALISTS } from "@/lib/specialist/roster";
 import { fetchRandomFace } from "@/lib/specialist/face";
+import { getZonePosition, type CarZone } from "@/lib/vision/car-zones";
+import type { DamageReportPayload } from "@/lib/vision/backups";
 
 type AnalysisStatus = "idle" | "pending" | "complete" | "locked";
 type AnalysisStage = "idle" | "preparing" | "assigning" | "scanning" | "complete";
 
-/** Demo-only count shown while the analyst is assigned. */
+export interface DamageReportMeta {
+  summary: string;
+  overallRisk: "clear" | "low" | "moderate" | "high";
+  source: "live" | "backup";
+  model: string;
+  fallbackReason?: string;
+  scannedAt: string;
+}
+
+const BACKUP_STORAGE_PREFIX = "autolink_damage_backup_";
 const ANALYST_VIEWERS = 12;
-/** Brief pause so the assignment reads as a step, not an instant swap. */
 const ASSIGNING_DELAY_MS = 2400;
 
 type SpecialistAnalysisContextValue = {
   status: AnalysisStatus;
   stage: AnalysisStage;
+  /** Issues currently plotted on the 3D model (confirmed only unless preview toggle is on). */
   issues: SpecialistIssue[];
+  /** All detected findings awaiting human review, confirmed, or dismissed. */
+  findings: SpecialistIssue[];
+  activeIssueId: string | null;
+  setActiveIssueId: (id: string | null) => void;
+  showPendingOn3d: boolean;
+  setShowPendingOn3d: (value: boolean) => void;
+  reportMeta: DamageReportMeta | null;
+  hasSavedLocalReport: boolean;
   progress: number;
   plan: AnalysisPlan;
   credits: number | null;
@@ -41,18 +60,42 @@ type SpecialistAnalysisContextValue = {
   analyst: SpecialistAnalyst | null;
   userAvatarUrl: string | null;
   start: () => void;
+  applyVisionReport: (payload: DamageReportPayload) => void;
+  restoreSavedLocalReport: () => boolean;
+  confirmFinding: (id: string) => void;
+  dismissFinding: (id: string) => void;
+  restoreFinding: (id: string) => void;
+  confirmAllNew: () => void;
+  updateFindingZone: (id: string, zone: CarZone) => void;
+  clearReport: () => void;
 };
 
 const SpecialistAnalysisContext = createContext<SpecialistAnalysisContextValue | null>(null);
 
-/**
- * Runs the specialist inspection after the user explicitly starts it.
- *
- * Flow: reserve a credit -> brief "assigning an analyst" loader -> pick an
- * analyst and fetch a portrait for the account holder -> scan the wireframe
- * -> results. The client asks the server to reserve the credit before the
- * timer starts, so the limit cannot be bypassed by re-mounting the panel.
- */
+function mapPayloadToIssues(carId: number, payload: DamageReportPayload): SpecialistIssue[] {
+  const zoneCounts = new Map<CarZone, number>();
+  return payload.findings.map((f, index) => {
+    const seen = zoneCounts.get(f.zone) ?? 0;
+    zoneCounts.set(f.zone, seen + 1);
+    return {
+      id: `${carId}-ai-${Date.now()}-${index + 1}`,
+      severity: f.severity,
+      title: f.title,
+      description: f.description,
+      position: getZonePosition(f.zone, seen),
+      zone: f.zone,
+      damageType: f.damageType,
+      confidence: f.confidence,
+      isNew: f.isNew,
+      photoSource: f.photoSource,
+      estimatedRepair: f.estimatedRepair,
+      // Findings always start pending so a human confirms before placing on the 3D car.
+      status: "pending",
+      source: payload.source === "backup" ? "backup" : "ai_damage",
+    };
+  });
+}
+
 export function SpecialistAnalysisProvider({
   carId,
   userId,
@@ -72,7 +115,11 @@ export function SpecialistAnalysisProvider({
 }) {
   const [status, setStatus] = useState<AnalysisStatus>("idle");
   const [stage, setStage] = useState<AnalysisStage>("idle");
-  const [issues, setIssues] = useState<SpecialistIssue[]>([]);
+  const [findings, setFindings] = useState<SpecialistIssue[]>([]);
+  const [activeIssueId, setActiveIssueId] = useState<string | null>(null);
+  const [showPendingOn3d, setShowPendingOn3d] = useState(false);
+  const [reportMeta, setReportMeta] = useState<DamageReportMeta | null>(null);
+  const [hasSavedLocalReport, setHasSavedLocalReport] = useState(false);
   const [progress, setProgress] = useState(0);
   const [plan, setPlan] = useState<AnalysisPlan>(initialPlan);
   const [credits, setCredits] = useState<number | null>(initialCredits);
@@ -85,6 +132,16 @@ export function SpecialistAnalysisProvider({
   const faceRequestRef = useRef(0);
   const assigningTimerRef = useRef<number | null>(null);
 
+  const storageKey = `${BACKUP_STORAGE_PREFIX}${carId}`;
+
+  useEffect(() => {
+    try {
+      setHasSavedLocalReport(Boolean(window.localStorage.getItem(storageKey)));
+    } catch {
+      setHasSavedLocalReport(false);
+    }
+  }, [storageKey]);
+
   useEffect(
     () => () => {
       if (assigningTimerRef.current !== null) window.clearTimeout(assigningTimerRef.current);
@@ -92,6 +149,117 @@ export function SpecialistAnalysisProvider({
     [],
   );
 
+  // Only confirmed findings land on the 3D model unless the reviewer enables pending preview.
+  const issues = useMemo(
+    () =>
+      findings.filter((item) => {
+        if (item.status === "dismissed") return false;
+        if (item.status === "confirmed" || item.status === undefined) return true;
+        return showPendingOn3d;
+      }),
+    [findings, showPendingOn3d],
+  );
+
+  const applyVisionReport = useCallback(
+    (payload: DamageReportPayload) => {
+      const mapped = mapPayloadToIssues(carId, payload);
+      const meta: DamageReportMeta = {
+        summary: payload.summary,
+        overallRisk: payload.overallRisk,
+        source: payload.source,
+        model: payload.model,
+        fallbackReason: payload.fallbackReason,
+        scannedAt: new Date().toISOString(),
+      };
+      setFindings(mapped);
+      setReportMeta(meta);
+      setActiveIssueId(mapped[0]?.id ?? null);
+      setStatus("complete");
+      setStage("complete");
+      setProgress(100);
+      setMessage("");
+
+      // Save the latest report locally as a reliable offline/demo backup.
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify({ payload, savedAt: meta.scannedAt }));
+        setHasSavedLocalReport(true);
+      } catch {
+        // Ignore storage quota issues.
+      }
+    },
+    [carId, storageKey],
+  );
+
+  const restoreSavedLocalReport = useCallback((): boolean => {
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as { payload?: DamageReportPayload };
+      if (!parsed?.payload) return false;
+      applyVisionReport({
+        ...parsed.payload,
+        source: "backup",
+        fallbackReason: "Loaded from your last saved inspection on this device.",
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [storageKey, applyVisionReport]);
+
+  const confirmFinding = useCallback((id: string) => {
+    setFindings((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, status: "confirmed" } : item)),
+    );
+    setActiveIssueId(id);
+  }, []);
+
+  const dismissFinding = useCallback((id: string) => {
+    setFindings((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, status: "dismissed" } : item)),
+    );
+    setActiveIssueId((curr) => (curr === id ? null : curr));
+  }, []);
+
+  const restoreFinding = useCallback((id: string) => {
+    setFindings((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, status: "pending" } : item)),
+    );
+  }, []);
+
+  const confirmAllNew = useCallback(() => {
+    setFindings((prev) =>
+      prev.map((item) =>
+        item.status === "pending" && item.isNew !== false
+          ? { ...item, status: "confirmed" }
+          : item,
+      ),
+    );
+  }, []);
+
+  const updateFindingZone = useCallback((id: string, zone: CarZone) => {
+    setFindings((prev) => {
+      const existingInZone = prev.filter((i) => i.id !== id && i.zone === zone).length;
+      return prev.map((item) =>
+        item.id === id
+          ? { ...item, zone, position: getZonePosition(zone, existingInZone) }
+          : item,
+      );
+    });
+    setActiveIssueId(id);
+  }, []);
+
+  const clearReport = useCallback(() => {
+    setFindings([]);
+    setReportMeta(null);
+    setActiveIssueId(null);
+    setStatus("idle");
+    setStage("idle");
+    setProgress(0);
+    setMessage("");
+  }, []);
+
+  // Legacy manual simulation trigger retained for compatibility.
   const start = useCallback(async () => {
     if (startInFlightRef.current) return;
 
@@ -111,7 +279,8 @@ export function SpecialistAnalysisProvider({
     setStatus("pending");
     setStage("preparing");
     setProgress(0);
-    setIssues([]);
+    setFindings([]);
+    setReportMeta(null);
     setMessage("");
     setRun(null);
     setAnalyst(null);
@@ -161,8 +330,6 @@ export function SpecialistAnalysisProvider({
         setAnalyst({ name: analystProfile.name, role: analystProfile.role });
         setUserAvatarUrl(null);
 
-        // The portrait is for the account holder, not the analyst. Fetch it
-        // once per analysis and keep the data URL so re-renders don't swap faces.
         const faceRequest = faceRequestRef.current + 1;
         faceRequestRef.current = faceRequest;
         void fetchRandomFace().then((avatarUrl) => {
@@ -194,7 +361,9 @@ export function SpecialistAnalysisProvider({
     }, 200);
 
     const completeTimer = window.setTimeout(() => {
-      setIssues(generateSpecialistIssues(carId));
+      setFindings(
+        generateSpecialistIssues(carId).map((item) => ({ ...item, status: "confirmed" })),
+      );
       setProgress(100);
       setStatus("complete");
       setStage("complete");
@@ -212,6 +381,13 @@ export function SpecialistAnalysisProvider({
       status,
       stage,
       issues,
+      findings,
+      activeIssueId,
+      setActiveIssueId,
+      showPendingOn3d,
+      setShowPendingOn3d,
+      reportMeta,
+      hasSavedLocalReport,
       progress,
       plan,
       credits,
@@ -222,11 +398,24 @@ export function SpecialistAnalysisProvider({
       analyst,
       userAvatarUrl,
       start,
+      applyVisionReport,
+      restoreSavedLocalReport,
+      confirmFinding,
+      dismissFinding,
+      restoreFinding,
+      confirmAllNew,
+      updateFindingZone,
+      clearReport,
     }),
     [
       status,
       stage,
       issues,
+      findings,
+      activeIssueId,
+      showPendingOn3d,
+      reportMeta,
+      hasSavedLocalReport,
       progress,
       plan,
       credits,
@@ -237,6 +426,14 @@ export function SpecialistAnalysisProvider({
       analyst,
       userAvatarUrl,
       start,
+      applyVisionReport,
+      restoreSavedLocalReport,
+      confirmFinding,
+      dismissFinding,
+      restoreFinding,
+      confirmAllNew,
+      updateFindingZone,
+      clearReport,
     ],
   );
 
@@ -255,7 +452,6 @@ export function useSpecialistAnalysis() {
   return context;
 }
 
-/** Used by the 3D viewer, which also appears on pages without the provider. */
 export function useSpecialistAnalysisOptional() {
   return useContext(SpecialistAnalysisContext);
 }

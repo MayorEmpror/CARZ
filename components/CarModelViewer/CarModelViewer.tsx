@@ -62,6 +62,7 @@ interface CarModelViewerProps {
   angle?: Angle;
   onReady?: () => void;
   issues?: SpecialistIssue[];
+  activeIssueId?: string | null;
   /** Enable studio post-processing (N8AO ambient occlusion + depth of field + ACES tone mapping). */
   postProcessing?: boolean;
   /** Toggle ambient occlusion when postProcessing is enabled (default true). */
@@ -75,11 +76,13 @@ function CarModel({
   targetSize,
   onGroundLevel,
   issues,
+  activeIssueId,
 }: {
   url?: string;
   targetSize: number;
   onGroundLevel: (y: number) => void;
   issues: SpecialistIssue[];
+  activeIssueId?: string | null;
 }) {
   const { scene } = useGLTF(url ?? "");
   const visualState = useCarVisualizer()
@@ -129,7 +132,9 @@ function CarModel({
   return (
     <>
       <primitive object={normalized} />
-      {issues.length > 0 && bounds && <IssueMarkers issues={issues} bounds={bounds} />}
+      {issues.length > 0 && bounds && (
+        <IssueMarkers issues={issues} bounds={bounds} activeIssueId={activeIssueId} />
+      )}
     </>
   );
 }
@@ -149,9 +154,11 @@ const SEVERITY_COLORS: Record<IssueSeverity, string> = {
 function IssueMarkers({
   issues,
   bounds,
+  activeIssueId,
 }: {
   issues: SpecialistIssue[];
   bounds: THREE.Box3;
+  activeIssueId?: string | null;
 }) {
   const points = useMemo(
     () =>
@@ -172,10 +179,13 @@ function IssueMarkers({
     const time = state.clock.elapsedTime;
     points.forEach((_, index) => {
       const node = nodes.current[index];
-      if (!node) return;
-      const local = Math.min(1, Math.max(0, (time - index * 0.18) / 0.7));
+      const issue = issues[index];
+      if (!node || !issue) return;
+      const isSelected = activeIssueId != null && issue.id === activeIssueId;
+      const local = Math.min(1, Math.max(0, (time - index * 0.14) / 0.65));
       const eased = 1 - Math.pow(1 - local, 3);
-      node.scale.setScalar((0.25 + 0.75 * eased) * MARKER_SCALE);
+      const pulse = isSelected ? 1.25 + Math.sin(time * 5.2) * 0.18 : 1;
+      node.scale.setScalar((0.25 + 0.75 * eased) * MARKER_SCALE * pulse);
     });
   });
 
@@ -183,6 +193,9 @@ function IssueMarkers({
     <group raycast={() => null} renderOrder={10}>
       {points.map((point, index) => {
         const issue = issues[index];
+        const isPending = issue.status === "pending";
+        const isSelected = activeIssueId != null && issue.id === activeIssueId;
+        const baseColor = isPending ? "#38bdf8" : SEVERITY_COLORS[issue.severity];
         return (
           <Billboard key={issue.id} position={point}>
             <group
@@ -191,21 +204,37 @@ function IssueMarkers({
               }}
             >
               <mesh renderOrder={10}>
-                <sphereGeometry args={[1.1, 16, 16]} />
+                <sphereGeometry args={[isPending ? 0.8 : 1.1, 16, 16]} />
                 <meshBasicMaterial
-                  color={SEVERITY_COLORS[issue.severity]}
+                  color={baseColor}
+                  transparent={isPending}
+                  opacity={isPending ? 0.65 : 1}
                   depthTest={false}
                   depthWrite={false}
                 />
               </mesh>
               <mesh renderOrder={10}>
-                <torusGeometry args={[2.1, 0.12, 8, 32]} />
+                <torusGeometry args={[2.1, isSelected ? 0.22 : 0.12, 8, 32]} />
                 <meshBasicMaterial
-                  color={SEVERITY_COLORS[issue.severity]}
+                  color={isSelected ? "#ffffff" : baseColor}
+                  transparent={isPending}
+                  opacity={isPending ? 0.6 : 1}
                   depthTest={false}
                   depthWrite={false}
                 />
               </mesh>
+              {isSelected && (
+                <mesh renderOrder={10}>
+                  <torusGeometry args={[3.1, 0.12, 8, 32]} />
+                  <meshBasicMaterial
+                    color={baseColor}
+                    transparent
+                    opacity={0.7}
+                    depthTest={false}
+                    depthWrite={false}
+                  />
+                </mesh>
+              )}
             </group>
           </Billboard>
         );
@@ -427,6 +456,7 @@ export default function CarModelViewer({
   angle = "three-quarter",
   onReady,
   issues,
+  activeIssueId,
   postProcessing = false,
   ao = true,
   dof = true,
@@ -489,6 +519,7 @@ export default function CarModelViewer({
               url={modelUrl}
               targetSize={targetSize}
               issues={issues ?? []}
+              activeIssueId={activeIssueId}
               onGroundLevel={(y) => {
                 setGroundY(y - GROUND_EPSILON);
                 setModelLoaded(true);
